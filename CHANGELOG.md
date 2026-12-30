@@ -2,11 +2,16 @@
 
 All notable changes to **Car-Cockpit** are documented in this file.
 
+## [v1.0.1] - 2026-12-31
+### Improved & Fixed
+- **60fps Head-Unit Responsiveness**: Switched default surface to zero-blur Solid Matte (optional Frosted Glass toggle in Settings), moved map puck to on-demand animation, and enabled smooth touch-momentum scrolling.
+- **1-Tap Car Button on Left Rail**: Jump directly back to factory Tata Harman infotainment from any screen.
+- **Fixed AutoKit Launch**: Dynamically resolves the installed AutoKit package via Android `PackageManager`.
+- **Real Android 10 RAM Cleaner**: Clears all non-whitelisted background apps (keeping AutoKit, Car, Music, Spotify, Equalizer, and Treel alive) and reports exact apps cleaned + MB freed.
+- **Anti-Jitter Stabilized GPS**: Filters noisy >60m fixes and adds a 24m parked deadzone so the blue location puck stays rock-solid when parked.
+- **Enhanced Song Sync & Treel BLE Diagnostics**: Reads active media sessions (`BT Music`, `Music`, `Spotify`, `YT Music`) + adds live BLE scan diagnostics and 1-tap Song Sync permission button in Settings.
+- **Custom App Icon**: Added obsidian & bronze cockpit gauge launcher icon.
+
 ## [v1.0.0] - 2026-12-30
 ### Added
-- **Automotive Home Cockpit**: Frosted Glass & Solid Matte surfaces, Night Obsidian & Anti-Glare Daylight themes, customizable vehicle PNG + 5 accent palettes, 1-tap whitelisted RAM cleaner, Time/Date, and Air Quality sheet.
-- **Live Edge-Feathered Map**: Smooth 60fps directional blue location puck with customizable Home/Work GPS shortcuts and 1-tap AutoKit launch.
-- **5-Tyre Passive BLE TPMS**: Left-stage overhead 5-tyre diagram (including boot spare) with passive BLE scanning and tap-any-two-tyres rotation swapping.
-- **Color-Coded EV Charging Hub**: User-configurable society charger feed and EV fast-charger radar URLs stored locally on device.
-- **Media & Parked Mode**: Volume-free driver-safe playback controls, 50%-opacity ambient bottom visualizer, interactive EQ presets, synced DC charge countdown timer, and 100% full-screen Stealth OLED night blackout.
-- **Welcome Sequence & In-App Updates**: Pure-black startup choreography with 4 natural UK/Indian voices and built-in GitHub Releases updater with live download progress bar.
+- Initial release of Car-Cockpit zero-OBD Android head-unit launcher with live map, 5-tyre Treel TPMS, color-coded EV charging hub, cinema welcome voices, Stealth OLED blackout, and built-in GitHub Releases updater.

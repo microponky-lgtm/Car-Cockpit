@@ -3,6 +3,10 @@ package com.nexonev.cockpit;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -40,6 +44,17 @@ public class MainActivity extends Activity {
     private WebView overlayWebView;
     private CockpitBridge bridge;
     private TreelBleScanner treelScanner;
+    private final BroadcastReceiver mediaReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            String track = i.getStringExtra("track");
+            String artist = i.getStringExtra("artist");
+            boolean playing = i.getBooleanExtra("playing", true);
+            if (track != null && !track.isEmpty()) {
+                MediaBridgeService.pushMedia(track, artist != null ? artist : "", playing);
+            }
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -92,6 +107,12 @@ public class MainActivity extends Activity {
 
         requestRuntimePermissions();
         MediaBridgeService.attachWebView(mainWebView);
+        IntentFilter mf = new IntentFilter();
+        mf.addAction("com.android.music.metachanged");
+        mf.addAction("com.android.music.playstatechanged");
+        mf.addAction("com.spotify.music.metadatachanged");
+        mf.addAction("com.spotify.music.playbackstatechanged");
+        try { registerReceiver(mediaReceiver, mf); } catch (Exception ignored) {}
 
         treelScanner = new TreelBleScanner(this, json -> runOnUiThread(() -> {
             if (mainWebView != null) {
@@ -217,6 +238,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { unregisterReceiver(mediaReceiver); } catch (Exception ignored) {}
         if (treelScanner != null) treelScanner.stop();
         if (bridge != null) bridge.shutdown();
         closeOverlayWebView();

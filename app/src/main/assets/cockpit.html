@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-glass="on">
+<html lang="en" data-theme="dark" data-glass="off">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -312,7 +312,7 @@
 
   .nav-btn {
     width: clamp(50px, 6vw, 62px);
-    height: clamp(44px, 11vmin, 58px);
+    height: clamp(38px, 9.2vmin, 50px);
     border-radius: var(--r-card);
     display: flex;
     flex-direction: column;
@@ -1053,6 +1053,9 @@
     max-width: 560px;
     max-height: 94%;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
     background: var(--bg-card-solid);
     border: 1px solid var(--border-strong);
     box-shadow: var(--glass-specular), 0 24px 60px rgba(0, 0, 0, 0.55);
@@ -1339,6 +1342,10 @@
         <button class="nav-btn" data-tab="apps" aria-label="Apps">
           <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
           <span>Apps</span>
+        </button>
+        <button class="nav-btn" id="btnTataCarExit" aria-label="Return to Car Infotainment" title="Return to Tata Infotainment">
+          <svg viewBox="0 0 24 24"><path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3z"/><circle cx="7" cy="13.5" r="1"/><circle cx="17" cy="13.5" r="1"/></svg>
+          <span>Car</span>
         </button>
       </nav>
 
@@ -1817,7 +1824,7 @@
 
   let prefs = {
     theme: "dark",
-    glass: "on",
+    glass: "off",
     accent: "bronze",
     size: "auto",
     driverName: "Himanshu",
@@ -2256,38 +2263,48 @@
     });
     userMarker = L.marker([curLat, curLng], { icon: blueIcon, interactive: false }).addTo(map);
 
-    // 60fps smooth movement & heading interpolation loop
-    const tickPuck = () => {
-      const dLat = tgtLat - curLat;
-      const dLng = tgtLng - curLng;
-      if (Math.abs(dLat) > 1e-7 || Math.abs(dLng) > 1e-7) {
-        curLat += dLat * 0.085;
-        curLng += dLng * 0.085;
-        userMarker.setLatLng([curLat, curLng]);
-      }
-      let diff = ((tgtHeading - curHeading + 540) % 360) - 180;
-      if (Math.abs(diff) > 0.2) {
-        curHeading = (curHeading + diff * 0.12 + 360) % 360;
-      }
-      const cone = document.getElementById("puckCone");
-      if (cone) cone.style.transform = `rotate(${curHeading.toFixed(1)}deg)`;
-      requestAnimationFrame(tickPuck);
+    // On-demand smooth puck interpolation (zero idle CPU/GPU drain on Allwinner A133)
+    let puckAnimId = null;
+    const kickPuck = () => {
+      if (puckAnimId) return;
+      const step = () => {
+        const dLat = tgtLat - curLat, dLng = tgtLng - curLng;
+        let diff = ((tgtHeading - curHeading + 540) % 360) - 180;
+        let moving = false;
+        if (Math.abs(dLat) > 1e-6 || Math.abs(dLng) > 1e-6) {
+          curLat += dLat * 0.14;
+          curLng += dLng * 0.14;
+          userMarker.setLatLng([curLat, curLng]);
+          moving = true;
+        }
+        if (Math.abs(diff) > 0.4) {
+          curHeading = (curHeading + diff * 0.16 + 360) % 360;
+          moving = true;
+        }
+        const cone = document.getElementById("puckCone");
+        if (cone) cone.style.transform = `rotate(${curHeading.toFixed(1)}deg)`;
+        if (moving) puckAnimId = requestAnimationFrame(step);
+        else puckAnimId = null;
+      };
+      puckAnimId = requestAnimationFrame(step);
     };
-    requestAnimationFrame(tickPuck);
+    kickPuck();
 
-    // Live GPS watchPosition when device grants location
+    // Anti-jitter stabilized GPS (ignores >60m noisy fixes & <24m parked drift!)
     if (navigator.geolocation) {
       try {
         navigator.geolocation.watchPosition((pos) => {
+          if (pos.coords.accuracy && pos.coords.accuracy > 60) return;
           const nLat = pos.coords.latitude, nLng = pos.coords.longitude;
-          if (Math.hypot(nLat - tgtLat, nLng - tgtLng) > 0.00005) {
-            tgtHeading = (typeof pos.coords.heading === "number" && !Number.isNaN(pos.coords.heading))
+          if (Math.hypot(nLat - tgtLat, nLng - tgtLng) > 0.00022) {
+            tgtHeading = (typeof pos.coords.heading === "number" && !Number.isNaN(pos.coords.heading) && pos.coords.speed > 1.2)
               ? pos.coords.heading
               : calcBearing(curLat, curLng, nLat, nLng);
             tgtLat = nLat; tgtLng = nLng;
-            map.panTo([nLat, nLng], { animate: true, duration: 0.6 });
+            kickPuck();
+            map.panTo([nLat, nLng], { animate: true, duration: 0.7 });
           }
-        }, () => {}, { enableHighAccuracy: true, maximumAge: 2000 });
+        }, () => {}, { enableHighAccuracy: true, maximumAge: 4000, timeout: 10000 });
       } catch (_) {}
     }
   }
@@ -2305,12 +2322,14 @@
     tgtHeading = calcBearing(curLat, curLng, loc.coords[0], loc.coords[1]);
     tgtLat = loc.coords[0];
     tgtLng = loc.coords[1];
+    if (typeof kickPuck === "function") kickPuck();
     if (map) map.flyTo(loc.coords, loc.zoom, { duration: 0.85 });
     showToast(loc.label);
   }
   document.getElementById("btnMapHome").addEventListener("click", () => panToLoc("nth"));
   document.getElementById("btnMapWork").addEventListener("click", () => panToLoc("workloc"));
   document.getElementById("btnAutoKit").addEventListener("click", () => showToast("Launching AutoKit Navigation"));
+  document.getElementById("btnTataCarExit").addEventListener("click", () => { if (!window.AndroidCockpit) showToast("Returning to factory Car infotainment"); });
   document.getElementById("btnMapChargers").addEventListener("click", () => switchTab("chargers"));
   document.querySelectorAll("[data-route]").forEach(btn => {
     btn.addEventListener("click", () => { switchTab("home"); setTimeout(() => panToLoc(btn.dataset.route), 200); });
@@ -2483,6 +2502,7 @@
         <div class="set-btn-row" style="margin-top:2px;">
           <button class="set-chip active" id="btnScanTreel">Scan BLE Sensors</button>
           <button class="set-chip" id="btnOpenTreelApp">Open Treel App</button>
+          <button class="set-chip" id="btnGrantMedia">Enable Song Sync</button>
         </div>
         <div class="upd-state" id="treelScanStatus">
           ${swapFirst ? `Tap a 2nd tyre to swap with ${swapFirst.toUpperCase()}` : "Tap any tyre above, then tap another to swap their sensors"}
@@ -2630,12 +2650,13 @@
         }
       });
     });
+    document.getElementById("btnGrantMedia").addEventListener("click", () => { if (window.AndroidCockpit && window.AndroidCockpit.openNotificationSettings) window.AndroidCockpit.openNotificationSettings(); else showToast("Opens Android Notification Access"); });
     document.getElementById("btnOpenTreelApp").addEventListener("click", () => {
       if (window.AndroidCockpit && window.AndroidCockpit.launchApp) window.AndroidCockpit.launchApp("com.treel.care");
       else showToast("Launches Treel Care app on TBox");
     });
     document.getElementById("btnResetPrefs").addEventListener("click", () => {
-      prefs = { theme: "dark", glass: "on", accent: "bronze", size: "auto", driverName: "Himanshu", greetingLine: "All systems ready. Let's drive!", voiceProfile: "clara", carName: "Nexon EV Max", carEdition: "Jet Edition", welcomeOn: true, chimeOn: true, vizOn: true, clock24h: false, tpmsWarnPsi: 32, customCar: "" };
+      prefs = { theme: "dark", glass: "off", accent: "bronze", size: "auto", driverName: "Himanshu", greetingLine: "All systems ready. Let's drive!", voiceProfile: "clara", carName: "Nexon EV Max", carEdition: "Jet Edition", welcomeOn: true, chimeOn: true, vizOn: true, clock24h: false, tpmsWarnPsi: 32, customCar: "" };
       savePrefs(); applyPrefs(); showToast("Restored Jet Edition defaults"); openLauncherSettings();
     });
   }
@@ -3038,7 +3059,7 @@
         if (allBtn) allBtn.textContent = `All (${rawApps.length})`;
         const renderNativeApps = (filter) => {
           const list = filter === "all" ? rawApps : rawApps.filter(a => a.group === filter);
-          grid.style.overflowY = "auto";
+          grid.style.overflowY = "auto"; grid.style.webkitOverflowScrolling = "touch"; grid.style.touchAction = "pan-y";
           grid.style.gridTemplateRows = "auto";
           grid.innerHTML = list.map(a => `
             <button class="app-tile glass" data-pkg="${a.pkg}">
@@ -3064,6 +3085,7 @@
 
     document.getElementById("btnStockHome").addEventListener("click", () => window.AndroidCockpit.openStockHome());
     document.getElementById("btnAutoKit").addEventListener("click", () => window.AndroidCockpit.launchAutoKit());
+    document.getElementById("btnTataCarExit").addEventListener("click", () => window.AndroidCockpit.launchCarApp());
 
     const syncNativeRam = () => {
       try {
@@ -3081,7 +3103,7 @@
       try {
         const res = JSON.parse(window.AndroidCockpit.trimBackgroundRam() || "{}");
         syncNativeRam();
-        if (res.freedMb !== undefined) showToast(`RAM cleaned · ${res.freedMb} MB freed`);
+        if (res.freedMb !== undefined) showToast(`Cleaned ${res.killedCount || 0} apps · ${res.freedMb} MB freed`);
       } catch (_) {}
     };
     document.getElementById("btnHomeRamBroom").addEventListener("click", nativeTrim);
@@ -3114,10 +3136,9 @@
             }
           }
         });
-        if (t.lastSeen) {
-          const st = document.getElementById("treelScanStatus");
-          if (st) st.textContent = `Detected Treel BLE: ${t.lastSeen.mac} (${t.lastSeen.psi} psi · ${t.lastSeen.temp}°C)`;
-        }
+        const st = document.getElementById("treelScanStatus");
+        if (st && t.diag) st.textContent = t.diag;
+        if (st && t.lastSeen) st.textContent = `Treel BLE: ${t.lastSeen.mac} (${t.lastSeen.psi} psi · ${t.lastSeen.temp}°C)`;
       } catch (_) {}
     };
 

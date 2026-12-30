@@ -126,9 +126,49 @@ public class CockpitBridge {
         } catch (Exception ignored) {}
     }
 
+    private boolean launchByLabelMatch(String... keywords) {
+        try {
+            PackageManager pm = activity.getPackageManager();
+            Intent i = new Intent(Intent.ACTION_MAIN, null);
+            i.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> apps = pm.queryIntentActivities(i, 0);
+            for (String kw : keywords) {
+                for (ResolveInfo ri : apps) {
+                    String lbl = ri.loadLabel(pm).toString().trim().toLowerCase(Locale.US);
+                    String pkg = ri.activityInfo.packageName.toLowerCase(Locale.US);
+                    if (lbl.equals(kw) || lbl.contains(kw) || pkg.contains(kw)) {
+                        launchApp(ri.activityInfo.packageName);
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     @JavascriptInterface
     public void launchAutoKit() {
-        launchApp("cn.manstep.phonemirrorBox");
+        if (!launchByLabelMatch("autokit", "phonemirror")) {
+            launchApp("cn.manstep.phonemirrorBox");
+        }
+    }
+
+    @JavascriptInterface
+    public void launchCarApp() {
+        // Launches the TBox 'Car' app to return straight to factory Tata Harman infotainment
+        try {
+            PackageManager pm = activity.getPackageManager();
+            Intent i = new Intent(Intent.ACTION_MAIN, null);
+            i.addCategory(Intent.CATEGORY_LAUNCHER);
+            for (ResolveInfo ri : pm.queryIntentActivities(i, 0)) {
+                String lbl = ri.loadLabel(pm).toString().trim().toLowerCase(Locale.US);
+                if (lbl.equals("car") || lbl.equals("backcar") || lbl.equals("original car")) {
+                    launchApp(ri.activityInfo.packageName);
+                    return;
+                }
+            }
+        } catch (Exception ignored) {}
+        launchByLabelMatch("car", "backcar");
     }
 
     @JavascriptInterface
@@ -163,21 +203,30 @@ public class CockpitBridge {
             ActivityManager.MemoryInfo before = new ActivityManager.MemoryInfo();
             am.getMemoryInfo(before);
 
-            List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
-            if (procs != null) {
-                for (ActivityManager.RunningAppProcessInfo p : procs) {
-                    if (p.pkgList == null) continue;
-                    for (String pkg : p.pkgList) {
-                        if (!RAM_WHITELIST.contains(pkg)) {
-                            am.killBackgroundProcesses(pkg);
-                        }
-                    }
+            // Android 10 restricts getRunningAppProcesses(), so kill all non-whitelisted installed apps cleanly
+            PackageManager pm = activity.getPackageManager();
+            Intent q = new Intent(Intent.ACTION_MAIN, null);
+            q.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> apps = pm.queryIntentActivities(q, 0);
+            int killed = 0;
+            for (ResolveInfo ri : apps) {
+                String pkg = ri.activityInfo.packageName;
+                String lbl = ri.loadLabel(pm).toString().toLowerCase(Locale.US);
+                if (RAM_WHITELIST.contains(pkg) || lbl.contains("autokit") || lbl.equals("car")
+                        || lbl.contains("music") || lbl.contains("spotify") || lbl.contains("treel")
+                        || lbl.contains("equalizer")) {
+                    continue;
                 }
+                am.killBackgroundProcesses(pkg);
+                killed++;
             }
+            System.gc();
+            try { Thread.sleep(250); } catch (InterruptedException ignored) {}
             ActivityManager.MemoryInfo after = new ActivityManager.MemoryInfo();
             am.getMemoryInfo(after);
             long freedMb = Math.max(0, (after.availMem - before.availMem) / (1024 * 1024));
             o.put("freedMb", freedMb);
+            o.put("killedCount", killed);
         } catch (Exception ignored) {}
         return o.toString();
     }
@@ -290,6 +339,15 @@ public class CockpitBridge {
             treelScanner.stop();
             treelScanner.start();
         }
+    }
+
+    @JavascriptInterface
+    public void openNotificationSettings() {
+        try {
+            Intent i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(i);
+        } catch (Exception ignored) {}
     }
 
     public void shutdown() {
