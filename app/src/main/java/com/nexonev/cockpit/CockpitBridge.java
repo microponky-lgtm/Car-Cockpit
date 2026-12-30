@@ -1,0 +1,301 @@
+package com.nexonev.cockpit;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.media.AudioManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import android.util.Base64;
+import android.view.KeyEvent;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+public class CockpitBridge {
+
+    private final MainActivity activity;
+    private final WebView webView;
+    private TextToSpeech tts;
+    private final AppUpdater updater;
+    private TreelBleScanner treelScanner;
+    private static final Set<String> RAM_WHITELIST = new HashSet<>(Arrays.asList(
+            "com.nexonev.cockpit",
+            "cn.manstep.phonemirrorBox",
+            "com.spotify.music",
+            "com.google.android.apps.youtube.music",
+            "com.treel.care",
+            "com.android.systemui"
+    ));
+
+    public CockpitBridge(MainActivity activity, WebView webView) {
+        this.activity = activity;
+        this.webView = webView;
+        this.updater = new AppUpdater(activity, webView);
+        this.tts = new TextToSpeech(activity, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                tts.setLanguage(new Locale("en", "IN"));
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public String getInstalledApps() {
+        JSONArray arr = new JSONArray();
+        try {
+            PackageManager pm = activity.getPackageManager();
+            Intent i = new Intent(Intent.ACTION_MAIN, null);
+            i.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> apps = pm.queryIntentActivities(i, 0);
+            Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
+
+            for (ResolveInfo ri : apps) {
+                String pkg = ri.activityInfo.packageName;
+                if (pkg.equals(activity.getPackageName())) continue;
+                String name = ri.loadLabel(pm).toString();
+                String group = classifyApp(pkg, name);
+                JSONObject obj = new JSONObject();
+                obj.put("pkg", pkg);
+                obj.put("name", name);
+                obj.put("group", group);
+                obj.put("cat", group.equals("ev") ? "EV & Drive" : group.equals("media") ? "Media" : "App");
+                obj.put("icon", drawableToBase64(ri.loadIcon(pm)));
+                arr.put(obj);
+            }
+        } catch (Exception ignored) {}
+        return arr.toString();
+    }
+
+    private String classifyApp(String pkg, String name) {
+        String s = (pkg + " " + name).toLowerCase(Locale.US);
+        if (s.contains("autokit") || s.contains("phonemirror") || s.contains("maps") || s.contains("treel")
+                || s.contains("tata") || s.contains("ira") || s.contains("volt") || s.contains("charge") || s.contains("statiq")) {
+            return "ev";
+        }
+        if (s.contains("spotify") || s.contains("youtube") || s.contains("music") || s.contains("hotstar")
+                || s.contains("netflix") || s.contains("vlc") || s.contains("equalizer") || s.contains("radio")) {
+            return "media";
+        }
+        return "system";
+    }
+
+    private String drawableToBase64(Drawable d) {
+        try {
+            int size = 64;
+            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            d.setBounds(0, 0, size, size);
+            d.draw(c);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 85, out);
+            bmp.recycle();
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @JavascriptInterface
+    public void launchApp(String packageName) {
+        try {
+            Intent launch = activity.getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(launch);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void launchAutoKit() {
+        launchApp("cn.manstep.phonemirrorBox");
+    }
+
+    @JavascriptInterface
+    public void openStockHome() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_HOME_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(intent);
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String getRamStats() {
+        JSONObject o = new JSONObject();
+        try {
+            ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            double totalGb = mi.totalMem / (1024.0 * 1024.0 * 1024.0);
+            double usedGb = (mi.totalMem - mi.availMem) / (1024.0 * 1024.0 * 1024.0);
+            o.put("totalGb", String.format(Locale.US, "%.1f", totalGb));
+            o.put("usedGb", String.format(Locale.US, "%.2f", usedGb));
+        } catch (Exception ignored) {}
+        return o.toString();
+    }
+
+    @JavascriptInterface
+    public String trimBackgroundRam() {
+        JSONObject o = new JSONObject();
+        try {
+            ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo before = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(before);
+
+            List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
+            if (procs != null) {
+                for (ActivityManager.RunningAppProcessInfo p : procs) {
+                    if (p.pkgList == null) continue;
+                    for (String pkg : p.pkgList) {
+                        if (!RAM_WHITELIST.contains(pkg)) {
+                            am.killBackgroundProcesses(pkg);
+                        }
+                    }
+                }
+            }
+            ActivityManager.MemoryInfo after = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(after);
+            long freedMb = Math.max(0, (after.availMem - before.availMem) / (1024 * 1024));
+            o.put("freedMb", freedMb);
+        } catch (Exception ignored) {}
+        return o.toString();
+    }
+
+    @JavascriptInterface
+    public void sendMediaKey(String action) {
+        try {
+            AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+            int code = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+            if ("next".equals(action)) code = KeyEvent.KEYCODE_MEDIA_NEXT;
+            else if ("prev".equals(action)) code = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+            long now = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0));
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String fetchNthJson() {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL("https://nth-charger-monitor.microponky.workers.dev/json");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setRequestMethod("GET");
+            if (conn.getResponseCode() == 200) {
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+                return sb.toString();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return "";
+    }
+
+    @JavascriptInterface
+    public void openOverlayWebView(String url) {
+        activity.openOverlayWebView(url);
+    }
+
+    @JavascriptInterface
+    public void speakNative(String text, String langTag) {
+        if (tts != null) {
+            try {
+                tts.setLanguage(Locale.forLanguageTag(langTag != null ? langTag : "en-IN"));
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cockpit_greet");
+            } catch (Exception ignored) {}
+        }
+    }
+
+
+    @JavascriptInterface
+    public void openWifiSettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_WIFI_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void openBluetoothSettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void checkForUpdates(String repo, String currentVersion) {
+        updater.checkLatestRelease(repo, currentVersion);
+    }
+
+    @JavascriptInterface
+    public void downloadAndInstallUpdate(String apkUrl) {
+        updater.downloadAndInstall(apkUrl);
+    }
+
+
+    @JavascriptInterface
+    public void saveOtaToken(String token) {
+        updater.saveToken(token);
+    }
+
+    @JavascriptInterface
+    public boolean hasOtaToken() {
+        return updater.hasToken();
+    }
+
+
+    public void setTreelScanner(TreelBleScanner scanner) {
+        this.treelScanner = scanner;
+    }
+
+    @JavascriptInterface
+    public void saveTreelMap(String json) {
+        if (treelScanner != null) treelScanner.saveMapJson(json);
+    }
+
+    @JavascriptInterface
+    public void scanTreelSensors() {
+        if (treelScanner != null) {
+            treelScanner.stop();
+            treelScanner.start();
+        }
+    }
+
+    public void shutdown() {
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
+    }
+}
