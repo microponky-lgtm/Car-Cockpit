@@ -4,10 +4,9 @@ All notable changes to **Car-Cockpit** are documented in this file.
 
 ## [v1.0.0] - 2026-12-30
 ### Added
-- **Zero-OBD Home Cockpit**: Enlarged 2022 Tata Nexon EV Max Jet Edition hero with frosted glass surfaces, 1-tap AutoKit-safe RAM broom cleaner, glanceable Time/Date, Local AQI/Weather sheet, and left-only 5-tyre Treel TPMS diagram (including boot spare).
-- **Edge-Feathered Live Map**: Keyless ArcGIS Dark/Light Local street map with a 60fps blue directional location puck and Home/Work quick routing.
-- **Color-Coded EV Chargers**: Live Custom Home/Society Chargers Gate-1 & Gate-2 gun status (`Free / Charging / Idle / Offline`) and Custom EV Radar fast-charger hub opened via an isolated, lazy-destroy native WebView.
-- **Cinema Welcome Choreography**: Pure-black brushed-silver Tata emblem with chrome rim twinkle, 0 KB EV turbine power-up sweep, 4 neural cockpit voices (Clara UK F, Meera Indian F, Jarvis UK M, Rohan Indian M), and FLIP glide-to-left handoff with `SKIP ›`.
-- **Volume-Free Media Card**: Live ticking/scrubbable progress bar, 50%-opacity full-width bottom ambient visualizer, oversized playback buttons, and interactive EQ sheet.
-- **In-App OTA Updater**: Native GitHub Releases checker with changelog display, live download progress bar, and zero-AndroidX read-only `ApkFileProvider`.
-- **Security Hardening**: Strict HTTPS allowlist on overlay WebView, strict GitHub host & repo regex validation on OTA downloads, `allowBackup=false`, and `usesCleartextTraffic=false`.
+- **Automotive Home Cockpit**: Frosted Glass & Solid Matte surfaces, Night Obsidian & Anti-Glare Daylight themes, customizable vehicle PNG + 5 accent palettes, 1-tap whitelisted RAM cleaner, Time/Date, and Air Quality sheet.
+- **Live Edge-Feathered Map**: Smooth 60fps directional blue location puck with customizable Home/Work GPS shortcuts and 1-tap AutoKit launch.
+- **5-Tyre Passive BLE TPMS**: Left-stage overhead 5-tyre diagram (including boot spare) with passive BLE scanning and tap-any-two-tyres rotation swapping.
+- **Color-Coded EV Charging Hub**: User-configurable society charger feed and EV fast-charger radar URLs stored locally on device.
+- **Media & Parked Mode**: Volume-free driver-safe playback controls, 50%-opacity ambient bottom visualizer, interactive EQ presets, synced DC charge countdown timer, and 100% full-screen Stealth OLED night blackout.
+- **Welcome Sequence & In-App Updates**: Pure-black startup choreography with 4 natural UK/Indian voices and built-in GitHub Releases updater with live download progress bar.

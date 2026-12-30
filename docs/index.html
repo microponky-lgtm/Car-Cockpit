@@ -8,11 +8,11 @@
   :root { --bg:#07080a; --card:#121418; --acc:#c89b54; --txt:#f4f1ea; --mut:#9e9a92; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:var(--bg); color:var(--txt); font-family:-apple-system,BlinkMacSystemFont,"Inter",sans-serif; min-height:100svh; display:flex; align-items:center; justify-content:center; padding:20px; }
-  .wrap { width:100%; max-width:540px; background:var(--card); border:1px solid rgba(255,255,255,0.10); border-radius:20px; overflow:hidden; box-shadow:0 24px 64px rgba(0,0,0,0.65); }
+  .wrap { width:100%; max-width:560px; background:var(--card); border:1px solid rgba(255,255,255,0.10); border-radius:20px; overflow:hidden; box-shadow:0 24px 64px rgba(0,0,0,0.65); }
   .hero { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; }
   .body { padding:24px; display:flex; flex-direction:column; gap:14px; }
-  .kicker { font-size:12px; font-weight:600; color:var(--acc); letter-spacing:0.1em; text-transform:uppercase; }
-  h1 { font-size:26px; font-weight:600; letter-spacing:-0.01em; }
+  .kicker { font-size:11.5px; font-weight:600; color:var(--acc); letter-spacing:0.12em; text-transform:uppercase; }
+  h1 { font-size:28px; font-weight:600; letter-spacing:-0.01em; }
   p { font-size:14px; color:var(--mut); line-height:1.5; }
   .dl-btn { display:flex; align-items:center; justify-content:center; height:58px; border-radius:14px; background:var(--acc); color:#0b0c0f; font-size:17px; font-weight:700; text-decoration:none; transition:opacity 140ms; }
   .dl-btn:hover { opacity:0.92; }
@@ -22,13 +22,13 @@
 </head>
 <body>
   <div class="wrap">
-    <img class="hero" src="banner.jpg" alt="Car-Cockpit Banner">
+    <img class="hero" src="banner.jpg" alt="Car-Cockpit">
     <div class="body">
-      <span class="kicker">Android 10 · Carlinkit TBox Lite</span>
+      <span class="kicker">Android Head-Unit Launcher</span>
       <h1>Car-Cockpit</h1>
-      <p>Zero-OBD 7-inch automotive head-unit launcher for Nexon EV Max Jet Edition with 5-tyre Treel TPMS, live Local map, Custom Society Chargers &amp; Custom EV Radar, and built-in OTA updates.</p>
+      <p>Ultra-lightweight (~1.1 MB) landscape automotive launcher for 7" to 12" Android displays and Carlinkit AI Boxes. Custom vehicle visuals, live map, 5-tyre BLE TPMS, EV charging hub, and built-in updates.</p>
       <a class="dl-btn" id="dlBtn" href="https://github.com/microponky-lgtm/Car-Cockpit/releases/latest">Download Latest APK</a>
-      <div class="meta" id="meta">Checking latest GitHub release...</div>
+      <div class="meta" id="meta">Checking latest release...</div>
       <div class="notes" id="notes" style="display:none;"></div>
     </div>
   </div>
@@ -41,7 +41,7 @@ fetch("https://api.github.com/repos/microponky-lgtm/Car-Cockpit/releases/latest"
       const mb = (apk.size / (1024 * 1024)).toFixed(2);
       document.getElementById("dlBtn").href = apk.browser_download_url;
       document.getElementById("dlBtn").textContent = `Download ${rel.tag_name} APK (${mb} MB)`;
-      document.getElementById("meta").textContent = `Published ${new Date(rel.published_at).toLocaleDateString()} · Signed Android 10+ APK`;
+      document.getElementById("meta").textContent = `Released ${new Date(rel.published_at).toLocaleDateString()} · Android 8.0+`;
     } else {
       document.getElementById("meta").textContent = `Latest release: ${rel.tag_name}`;
     }
@@ -52,7 +52,7 @@ fetch("https://api.github.com/repos/microponky-lgtm/Car-Cockpit/releases/latest"
     }
   })
   .catch(() => {
-    document.getElementById("meta").textContent = "Tap button above to open GitHub Releases";
+    document.getElementById("meta").textContent = "Tap the button above to open Releases";
   });
 </script>
 </body>
