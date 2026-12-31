@@ -1,5 +1,6 @@
 package com.nexonev.companion;
 
+import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -8,17 +9,21 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.RouteInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ServiceInfo;
+import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -28,9 +33,12 @@ import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -42,13 +50,18 @@ public class CompanionRelayService extends Service {
     public static final String ACTION_CAR_DISCONNECTED = "com.nexonev.companion.CAR_DISCONNECTED";
     private static final String CH_ID = "cockpit_companion_ch";
     private static final int NOTIF_ID = 7701;
+    private static final String OVERPASS_URL = "https://overpass-api.de/api/interpreter";
+    private static final long RADAR_REFRESH_MS = 180_000L;
+    private static final int MAX_RADAR_STATIONS = 15;
 
     private static volatile CompanionRelayService activeInstance;
     public static volatile String liveStatus = "Idle · Waiting for Car Bluetooth";
     public static volatile String liveTboxPill = "Standby";
     public static volatile String liveSongPill = "No audio";
     public static volatile String liveTreelPill = "0/5 tyres";
-    public static volatile String liveCloudPill = "Pending";
+    public static volatile String liveCloudPill = "Standby";
+    public static volatile String liveRadarPill = "0 nearby";
+    public static volatile JSONObject liveTreelSnapshot = null;
     public static volatile boolean isRunning = false;
 
     private ConnectivityManager cm;
@@ -57,7 +70,12 @@ public class CompanionRelayService extends Service {
     private volatile String discoveredTboxIp = "";
     private volatile JSONObject cachedChargers;
     private volatile JSONObject cachedWeather;
+    private volatile JSONArray cachedRadarStations;
+    private volatile String cachedRadarSource = "none";
+    private volatile long cachedRadarUpdatedAt = 0L;
     private volatile long lastCloudFetchMs = 0L;
+    private volatile long lastRadarFetchMs = 0L;
+    private volatile long radarBackoffUntilMs = 0L;
     private volatile long lastPushedConfigVer = -1L;
     private volatile boolean carBtDisconnected = false;
     private volatile long disconnectedSinceMs = 0L;
@@ -70,7 +88,7 @@ public class CompanionRelayService extends Service {
         public void onAvailable(Network network) {
             wifiNet = network;
             discoveredTboxIp = "";
-            lastPushedConfigVer = -1L; // Re-push full config on fresh car connection
+            lastPushedConfigVer = -1L;
             carBtDisconnected = false;
         }
 
@@ -103,6 +121,7 @@ public class CompanionRelayService extends Service {
         if (svc != null && svc.sched != null && !svc.sched.isShutdown()) {
             svc.lastPushedConfigVer = -1L;
             svc.lastCloudFetchMs = 0L;
+            svc.lastRadarFetchMs = 0L;
             svc.sched.execute(svc::tick);
         }
     }
@@ -167,8 +186,36 @@ public class CompanionRelayService extends Service {
                 lastCloudFetchMs = now;
                 fetchCloudDataOverCellular();
             }
+            if (now >= radarBackoffUntilMs && (now - lastRadarFetchMs > RADAR_REFRESH_MS || cachedRadarStations == null)) {
+                lastRadarFetchMs = now;
+                fetchRadarOverCellular();
+            }
             pushSyncCycle();
         } catch (Exception ignored) {}
+    }
+
+    @SuppressLint("MissingPermission")
+    private double[] resolveBestCoords(SharedPreferences sp) {
+        try {
+            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                if (lm != null) {
+                    Location loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                    if (loc == null) loc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+                    if (loc != null && Math.abs(loc.getLatitude()) > 0.01) {
+                        return new double[]{loc.getLatitude(), loc.getLongitude()};
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        String homeCoords = sp.getString("home_coords", "").trim();
+        String[] pts = homeCoords.split(",");
+        if (pts.length == 2) {
+            try {
+                return new double[]{Double.parseDouble(pts[0].trim()), Double.parseDouble(pts[1].trim())};
+            } catch (Exception ignored) {}
+        }
+        return null;
     }
 
     private void fetchCloudDataOverCellular() {
@@ -182,14 +229,11 @@ public class CompanionRelayService extends Service {
                 try { cachedChargers = new JSONObject(raw); gotAny = true; } catch (Exception ignored) {}
             }
         }
-        String homeCoords = sp.getString("home_coords", "").trim();
-        String[] pts = homeCoords.split(",");
-        if (pts.length == 2) {
+        double[] coords = resolveBestCoords(sp);
+        if (coords != null) {
             try {
-                double lat = Double.parseDouble(pts[0].trim());
-                double lng = Double.parseDouble(pts[1].trim());
-                String wxUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lng + "&current=temperature_2m";
-                String aqiUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat + "&longitude=" + lng + "&current=us_aqi";
+                String wxUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + coords[0] + "&longitude=" + coords[1] + "&current=temperature_2m";
+                String aqiUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + coords[0] + "&longitude=" + coords[1] + "&current=us_aqi";
                 String wxRaw = httpGetOverNetwork(cellNet, wxUrl, 5000);
                 String aqiRaw = httpGetOverNetwork(cellNet, aqiUrl, 5000);
                 if (wxRaw != null && wxRaw.startsWith("{")) {
@@ -206,6 +250,209 @@ public class CompanionRelayService extends Service {
             } catch (Exception ignored) {}
         }
         if (gotAny) liveCloudPill = "Synced live";
+    }
+
+    /** Lightweight EV Fast-Charger Radar relay: Source A (Custom Radar JSON) -> Source B (OSM Overpass public fallback). */
+    private void fetchRadarOverCellular() {
+        SharedPreferences sp = getSharedPreferences("companion_prefs", Context.MODE_PRIVATE);
+        double[] coords = resolveBestCoords(sp);
+        if (coords == null) return;
+        double lat = coords[0], lng = coords[1];
+
+        JSONArray parsed = null;
+        String source = "none";
+
+        // Source A: User-configured custom EV Radar URL (<origin>/api/chargers?lat=...&lng=...)
+        String customUrl = normalizeRadarApiUrl(sp.getString("radar_url", ""), lat, lng);
+        if (customUrl != null) {
+            String raw = httpGetOverNetwork(cellNet, customUrl, 6000);
+            if (raw != null && (raw.startsWith("[") || raw.startsWith("{"))) {
+                parsed = parseCustomRadarJson(raw, lat, lng);
+                if (parsed != null && parsed.length() > 0) source = "custom";
+            }
+        }
+
+        // Source B: Public zero-config OpenStreetMap Overpass fallback
+        if (parsed == null || parsed.length() == 0) {
+            parsed = fetchOverpassRadar(lat, lng);
+            if (parsed != null && parsed.length() > 0) source = "overpass";
+        }
+
+        if (parsed != null && parsed.length() > 0) {
+            cachedRadarStations = parsed;
+            cachedRadarSource = source;
+            cachedRadarUpdatedAt = System.currentTimeMillis();
+            liveRadarPill = parsed.length() + " nearby";
+        }
+    }
+
+    private String normalizeRadarApiUrl(String rawUrl, double lat, double lng) {
+        if (rawUrl == null) return null;
+        String s = rawUrl.trim();
+        if (!s.startsWith("https://")) return null;
+        try {
+            Uri u = Uri.parse(s);
+            String host = u.getHost();
+            if (host == null || host.isEmpty()) return null;
+            String path = u.getPath() != null ? u.getPath() : "";
+            String qs = String.format(Locale.US, "lat=%.5f&lng=%.5f", lat, lng);
+            if (path.endsWith(".json") || path.contains("/api/")) {
+                return s.contains("lat=") ? s : (s + (s.contains("?") ? "&" : "?") + qs);
+            }
+            return "https://" + host + "/api/chargers?" + qs;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private JSONArray parseCustomRadarJson(String raw, double refLat, double refLng) {
+        try {
+            JSONArray arr;
+            if (raw.trim().startsWith("[")) {
+                arr = new JSONArray(raw);
+            } else {
+                JSONObject obj = new JSONObject(raw);
+                arr = obj.optJSONArray("stations");
+                if (arr == null) arr = obj.optJSONArray("chargers");
+                if (arr == null) arr = obj.optJSONArray("data");
+                if (arr == null) arr = obj.optJSONArray("results");
+            }
+            if (arr == null) return null;
+            List<JSONObject> list = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                double sLat = o.optDouble("lat", o.optDouble("latitude", Double.NaN));
+                double sLng = o.optDouble("lng", o.optDouble("lon", o.optDouble("longitude", Double.NaN)));
+                if (Double.isNaN(sLat) || Double.isNaN(sLng)) continue;
+                JSONObject st = new JSONObject();
+                st.put("id", o.optString("id", String.format(Locale.US, "%.4f_%.4f", sLat, sLng)));
+                String name = o.optString("name", o.optString("title", "EV Station"));
+                st.put("name", name.length() > 56 ? name.substring(0, 56) : name);
+                st.put("brand", o.optString("brand", o.optString("network", o.optString("operator", ""))));
+                st.put("lat", sLat);
+                st.put("lng", sLng);
+                if (o.has("kw") || o.has("power_kw") || o.has("max_kw")) {
+                    double kw = o.optDouble("kw", o.optDouble("power_kw", o.optDouble("max_kw", 0)));
+                    if (kw > 0) st.put("kw", Math.round(kw));
+                }
+                if (o.has("free") || o.has("available")) {
+                    st.put("free", o.optInt("free", o.optInt("available", 0)));
+                }
+                if (o.has("total") || o.has("capacity")) {
+                    st.put("total", o.optInt("total", o.optInt("capacity", 0)));
+                }
+                if (o.has("price") || o.has("tariff")) {
+                    double pr = o.optDouble("price", o.optDouble("tariff", -1));
+                    if (pr >= 0) st.put("price", pr);
+                }
+                String typeStr = o.optString("type", o.optString("charger_type", "")).toLowerCase(Locale.US);
+                boolean isDc = o.optBoolean("dc", typeStr.contains("dc") || typeStr.contains("ccs") || st.optInt("kw", 0) >= 25);
+                st.put("dc", isDc);
+                double dist = Math.round(haversineKm(refLat, refLng, sLat, sLng) * 10.0) / 10.0;
+                st.put("distKm", dist);
+                list.add(st);
+            }
+            Collections.sort(list, (a, b) -> Double.compare(a.optDouble("distKm", 999), b.optDouble("distKm", 999)));
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < Math.min(MAX_RADAR_STATIONS, list.size()); i++) out.put(list.get(i));
+            return out;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private JSONArray fetchOverpassRadar(double lat, double lng) {
+        HttpURLConnection conn = null;
+        try {
+            String query = String.format(Locale.US,
+                    "[out:json][timeout:8];node[\"amenity\"=\"charging_station\"](around:15000,%.5f,%.5f);out body 25;",
+                    lat, lng);
+            String body = "data=" + URLEncoder.encode(query, "UTF-8");
+            URL u = new URL(OVERPASS_URL);
+            conn = (HttpURLConnection) (cellNet != null ? cellNet.openConnection(u) : u.openConnection());
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(10000);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+            conn.setRequestProperty("User-Agent", "CockpitCompanion/1.0.11 (Android)");
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(bytes);
+                os.flush();
+            }
+            int code = conn.getResponseCode();
+            if (code == 406 || code == 429 || code == 504) {
+                radarBackoffUntilMs = System.currentTimeMillis() + 60_000L;
+                return null;
+            }
+            if (code != 200) return null;
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+            }
+            JSONObject root = new JSONObject(sb.toString());
+            JSONArray els = root.optJSONArray("elements");
+            if (els == null) return null;
+            List<JSONObject> list = new ArrayList<>();
+            for (int i = 0; i < els.length(); i++) {
+                JSONObject el = els.optJSONObject(i);
+                if (el == null) continue;
+                double sLat = el.optDouble("lat", Double.NaN);
+                double sLng = el.optDouble("lon", Double.NaN);
+                if (Double.isNaN(sLat) || Double.isNaN(sLng)) continue;
+                JSONObject tags = el.optJSONObject("tags");
+                String brand = tags != null ? tags.optString("brand", tags.optString("operator", tags.optString("network", ""))) : "";
+                String name = tags != null ? tags.optString("name", "") : "";
+                if (name.isEmpty()) name = !brand.isEmpty() ? (brand + " EV Charger") : "EV Charging Station";
+                JSONObject st = new JSONObject();
+                st.put("id", "osm_" + el.optLong("id", i));
+                st.put("name", name.length() > 56 ? name.substring(0, 56) : name);
+                st.put("brand", brand.length() > 28 ? brand.substring(0, 28) : brand);
+                st.put("lat", sLat);
+                st.put("lng", sLng);
+                boolean isDc = tags != null && (tags.has("socket:type2_combo") || tags.has("socket:chademo") || tags.has("socket:ccs"));
+                if (tags != null) {
+                    String outStr = tags.optString("charging_station:output", tags.optString("socket:type2_combo:output", ""));
+                    String digits = outStr.replaceAll("[^0-9.]", "");
+                    if (!digits.isEmpty()) {
+                        try {
+                            int kw = (int) Math.round(Double.parseDouble(digits));
+                            if (kw > 0) {
+                                st.put("kw", kw);
+                                if (kw >= 25) isDc = true;
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                    String cap = tags.optString("capacity", "");
+                    if (cap.matches("\\d+")) st.put("total", Integer.parseInt(cap));
+                }
+                st.put("dc", isDc);
+                double dist = Math.round(haversineKm(lat, lng, sLat, sLng) * 10.0) / 10.0;
+                st.put("distKm", dist);
+                list.add(st);
+            }
+            Collections.sort(list, (a, b) -> Double.compare(a.optDouble("distKm", 999), b.optDouble("distKm", 999)));
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < Math.min(MAX_RADAR_STATIONS, list.size()); i++) out.put(list.get(i));
+            return out;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+        double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return r * 2.0 * Math.atan2(Math.sqrt(a), Math.sqrt(1.0 - a));
     }
 
     private JSONObject buildRemoteConfigIfNeeded() {
@@ -227,10 +474,8 @@ public class CompanionRelayService extends Service {
             putNonEmpty(cfg, "headlightsMode", sp.getString("headlights_mode", ""));
             putNonEmpty(cfg, "voiceProfile", sp.getString("voice_mode", ""));
             putNonEmpty(cfg, "ramCleanMode", sp.getString("ram_mode", ""));
-            int minPsi = sp.getInt("tpms_min", 32);
-            int maxPsi = sp.getInt("tpms_max", 38);
-            cfg.put("tpmsMinPsi", minPsi);
-            cfg.put("tpmsMaxPsi", maxPsi);
+            cfg.put("tpmsMinPsi", sp.getInt("tpms_min", 32));
+            cfg.put("tpmsMaxPsi", sp.getInt("tpms_max", 38));
             putNonEmpty(cfg, "customCar", sp.getString("custom_car_b64", ""));
             return cfg;
         } catch (Exception ignored) {
@@ -243,6 +488,11 @@ public class CompanionRelayService extends Service {
     }
 
     private void pushSyncCycle() {
+        JSONObject treel = treelScanner != null ? treelScanner.buildSnapshot() : null;
+        liveTreelSnapshot = treel;
+        int tCount = treelScanner != null ? treelScanner.getActiveSensorCount() : 0;
+        liveTreelPill = tCount + "/5 tyres";
+
         Network wNet = wifiNet;
         if (wNet == null) {
             liveStatus = "Waiting for Car Wi-Fi / AutoKit...";
@@ -263,12 +513,16 @@ public class CompanionRelayService extends Service {
                 payload.put("media", media);
                 liveSongPill = media.optString("title", "Playing");
             }
-            JSONObject treel = treelScanner != null ? treelScanner.buildSnapshot() : null;
-            int tCount = treelScanner != null ? treelScanner.getActiveSensorCount() : 0;
-            liveTreelPill = tCount + "/5 tyres";
             if (treel != null) payload.put("treel", treel);
             if (cachedChargers != null) payload.put("chargers", cachedChargers);
             if (cachedWeather != null) payload.put("weather", cachedWeather);
+            if (cachedRadarStations != null && cachedRadarStations.length() > 0) {
+                JSONObject radarWrap = new JSONObject();
+                radarWrap.put("source", cachedRadarSource);
+                radarWrap.put("updatedAt", cachedRadarUpdatedAt);
+                radarWrap.put("stations", cachedRadarStations);
+                payload.put("radar", radarWrap);
+            }
             JSONObject cfg = buildRemoteConfigIfNeeded();
             if (cfg != null) payload.put("config", cfg);
 
@@ -282,8 +536,8 @@ public class CompanionRelayService extends Service {
                 String cmd = r.optString("cmd", "");
                 if (!cmd.isEmpty()) PhoneMediaService.executeRemoteCommand(cmd);
                 liveTboxPill = discoveredTboxIp;
-                liveStatus = "Synced · " + discoveredTboxIp + " · " + liveSongPill + " · " + liveTreelPill;
-                updateNotif("Synced to Car Cockpit (" + liveTreelPill + ")");
+                liveStatus = "Connected · " + discoveredTboxIp + " · " + liveSongPill;
+                updateNotif("Connected to Car Cockpit (" + liveTreelPill + ")");
             } else {
                 discoveredTboxIp = "";
                 liveTboxPill = "Reconnecting";
@@ -325,6 +579,7 @@ public class CompanionRelayService extends Service {
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
             conn.setRequestMethod("GET");
+            conn.setRequestProperty("User-Agent", "CockpitCompanion/1.0.11 (Android)");
             int code = conn.getResponseCode();
             if (code == 413) return "{\"ok\":false,\"tooLarge\":true}";
             if (code == 200) {

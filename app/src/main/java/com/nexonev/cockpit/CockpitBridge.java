@@ -385,12 +385,36 @@ public class CockpitBridge {
 
     @JavascriptInterface
     public void checkForUpdates(String repo, String currentVersion) {
-        updater.checkLatestRelease(repo, currentVersion);
+        updater.checkLatestRelease(repo, currentVersion, false);
+    }
+
+    @JavascriptInterface
+    public void checkForUpdatesSilent(String repo, String currentVersion) {
+        updater.checkLatestRelease(repo, currentVersion, true);
     }
 
     @JavascriptInterface
     public void downloadAndInstallUpdate(String apkUrl) {
         updater.downloadAndInstall(apkUrl);
+    }
+
+    @JavascriptInterface
+    public void cancelUpdateDownload() {
+        updater.cancelDownload();
+    }
+
+    @JavascriptInterface
+    public void openNavigation(double lat, double lng, String label) {
+        if (Double.isNaN(lat) || Double.isNaN(lng)) return;
+        activity.runOnUiThread(() -> {
+            try {
+                String safeLabel = Uri.encode(label != null && !label.isEmpty() ? label : "EV Charger");
+                Uri geo = Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", lat, lng, lat, lng, safeLabel));
+                Intent intent = new Intent(Intent.ACTION_VIEW, geo);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+            } catch (Exception ignored) {}
+        });
     }
 
     @JavascriptInterface

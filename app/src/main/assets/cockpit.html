@@ -1549,6 +1549,82 @@
   [data-theme="dark"] .leaflet-tile-pane {
     filter: invert(92%) hue-rotate(180deg) brightness(92%) contrast(108%) saturate(135%);
   }
+
+/* v1.0.11: Low-RAM Solid Matte Guard + Lightweight Native EV Radar + CleanYourTV Update Modal */
+[data-glass="off"] *, [data-glass="off"] *::before, [data-glass="off"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.radar-shell { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+.radar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.radar-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.radar-chip {
+  height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-dim); font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
+}
+.radar-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.radar-actions { display: flex; align-items: center; gap: 6px; }
+.radar-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  overflow-y: auto; padding-right: 2px; flex: 1; min-height: 0;
+}
+.radar-card {
+  contain: layout style; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 14px; padding: 11px 13px; display: flex; align-items: center;
+  justify-content: space-between; gap: 10px; min-height: 68px;
+}
+.radar-card-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.radar-name { font-size: 13.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radar-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-dim); }
+.radar-pill { padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim); }
+.radar-pill.dc { background: rgba(200,155,84,0.16); border-color: rgba(200,155,84,0.45); color: var(--accent); }
+.radar-pill.free { background: rgba(52,211,153,0.15); border-color: rgba(52,211,153,0.45); color: #34d399; }
+.radar-nav-btn {
+  height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--accent);
+  background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.radar-empty {
+  grid-column: 1 / -1; text-align: center; padding: 28px 16px; color: var(--text-dim);
+  font-size: 13px; background: var(--surface-1); border: 1px dashed var(--border); border-radius: 14px;
+}
+/* CleanYourTV-Style Update Modal */
+.upd-modal-backdrop {
+  position: fixed; inset: 0; z-index: 9990; background: rgba(4, 6, 10, 0.78);
+  display: none; align-items: center; justify-content: center; padding: 18px;
+}
+.upd-modal-backdrop.open { display: flex; }
+.upd-modal-card {
+  width: min(440px, 92vw); background: #10141c; border: 1px solid #273042;
+  border-radius: 20px; padding: 20px 22px; color: #f3f4f6;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; gap: 10px;
+}
+.upd-modal-top { display: flex; align-items: center; gap: 10px; }
+.upd-modal-badge {
+  font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #c89b54;
+  background: rgba(200,155,84,0.16); border: 1px solid rgba(200,155,84,0.42);
+  padding: 3px 9px; border-radius: 999px;
+}
+.upd-modal-size { font-size: 11.5px; color: #94a3b8; }
+.upd-modal-title { font-size: 19px; font-weight: 800; color: #f3f4f6; margin: 0; }
+.upd-modal-notes {
+  background: #090c12; border: 1px solid #1e2430; border-radius: 12px;
+  padding: 10px 12px; max-height: 125px; overflow-y: auto;
+  font-size: 12px; line-height: 1.48; color: #cbd5e1; white-space: pre-wrap;
+}
+.upd-modal-prog { display: none; flex-direction: column; gap: 7px; }
+.upd-modal-prog.active { display: flex; }
+.upd-modal-track { width: 100%; height: 9px; border-radius: 999px; background: #1e2430; overflow: hidden; }
+.upd-modal-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #c89b54, #34d399); transition: width 0.16s linear; }
+.upd-modal-metrics { display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; }
+.upd-modal-metrics strong { color: #34d399; }
+.upd-modal-actions { display: flex; gap: 10px; margin-top: 4px; }
+.upd-modal-btn {
+  flex: 1; height: 42px; border-radius: 12px; font-size: 13px; font-weight: 700;
+  cursor: pointer; border: 1px solid #273042; background: #161b24; color: #f3f4f6;
+}
+.upd-modal-btn.primary { flex: 1.5; background: #c89b54; border-color: #c89b54; color: #07080a; }
 </style>
 
 
@@ -1687,15 +1763,15 @@
                   <svg class="hl-spread-svg" viewBox="-160 0 720 420" preserveAspectRatio="xMidYMid meet">
                     <defs>
                       <radialGradient id="hlFanR" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stop-color="#fff9e6" stop-opacity="0.44"/>
-                        <stop offset="28%" stop-color="#ffe7b0" stop-opacity="0.22"/>
-                        <stop offset="62%" stop-color="#ffdc96" stop-opacity="0.06"/>
+                        <stop offset="0%" stop-color="#fff9e6" stop-opacity="0.54"/>
+                        <stop offset="28%" stop-color="#ffe7b0" stop-opacity="0.28"/>
+                        <stop offset="62%" stop-color="#ffdc96" stop-opacity="0.08"/>
                         <stop offset="100%" stop-color="#ffdc96" stop-opacity="0"/>
                       </radialGradient>
                       <radialGradient id="hlFanL" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stop-color="#fff9e6" stop-opacity="0.36"/>
-                        <stop offset="32%" stop-color="#ffe7b0" stop-opacity="0.16"/>
-                        <stop offset="68%" stop-color="#ffdc96" stop-opacity="0.04"/>
+                        <stop offset="0%" stop-color="#fff9e6" stop-opacity="0.44"/>
+                        <stop offset="32%" stop-color="#ffe7b0" stop-opacity="0.20"/>
+                        <stop offset="68%" stop-color="#ffdc96" stop-opacity="0.05"/>
                         <stop offset="100%" stop-color="#ffdc96" stop-opacity="0"/>
                       </radialGradient>
                       <radialGradient id="hlCore" cx="50%" cy="50%" r="50%">
@@ -1908,15 +1984,22 @@
         </div>
 
         <div class="charger-subview" id="sub-voltmap">
-          <div class="vm-radar-card glass" id="vmRadarCard">
-            <span class="vm-host-pill tabular" id="vmHostPill">Not Configured</span>
-            <div>
-              <div class="vm-hero-title" id="vmHeroTitle">EV Fast-Charger Radar</div>
-              <div class="vm-hero-sub" id="vmHeroSub">Add your EV fast-charger map URL in Settings (or via Phone Wi-Fi QR) to launch it full-screen here.</div>
+          <div class="radar-shell">
+            <div class="radar-toolbar">
+              <div class="radar-filters">
+                <button class="radar-chip active" data-rfilter="all" type="button">All</button>
+                <button class="radar-chip" data-rfilter="dc" type="button">⚡ DC Fast</button>
+                <button class="radar-chip" data-rfilter="free" type="button">● Free Now</button>
+                <span class="vm-host-pill tabular" id="vmHostPill">Native OSM Radar</span>
+              </div>
+              <div class="radar-actions">
+                <button class="radar-chip" id="btnRadarRefresh" type="button">↻ Refresh</button>
+                <a class="radar-chip" id="vmLaunchLink" href="" target="_blank" rel="noopener noreferrer" style="display:none;text-decoration:none;">Open Web ↗</a>
+                <button class="radar-chip" id="btnEditRadarUrl" type="button">URL</button>
+              </div>
             </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-              <a class="vm-launch-btn" id="vmLaunchLink" href="" target="_blank" rel="noopener noreferrer">Open EV Radar ↗</a>
-              <button class="set-chip" id="btnEditRadarUrl" type="button">Configure URL</button>
+            <div class="radar-grid" id="radarGrid">
+              <div class="radar-empty" id="vmHeroSub">Tap Refresh to load nearby EV fast chargers natively (works via OSM or custom JSON).</div>
             </div>
           </div>
         </div>
@@ -2412,17 +2495,14 @@
   function syncRadarCard() {
     const u = (prefs.radarUrl || "").trim();
     const pill = document.getElementById("vmHostPill");
-    const sub = document.getElementById("vmHeroSub");
     const lnk = document.getElementById("vmLaunchLink");
     if (u && u.startsWith("https://")) {
       let host = u;
       try { host = new URL(u).host; } catch (_) {}
-      if (pill) pill.textContent = "Live · " + host;
-      if (sub) sub.textContent = "Tap Open EV Radar to launch your live fast-charger map full-screen.";
+      if (pill && !window._radarSourceLabel) pill.textContent = "Live · " + host;
       if (lnk) { lnk.href = u; lnk.style.display = "inline-flex"; }
     } else {
-      if (pill) pill.textContent = "Not Configured";
-      if (sub) sub.textContent = "Add your EV fast-charger map URL in Settings (or via Phone Wi-Fi QR) to launch it here.";
+      if (pill && !window._radarSourceLabel) pill.textContent = "Native OSM Radar";
       if (lnk) { lnk.href = ""; lnk.style.display = "none"; }
     }
   }
@@ -2634,10 +2714,19 @@
 
     if (navigator.geolocation) {
       try {
+        let didInitialGpsCenter = false;
         navigator.geolocation.watchPosition((pos) => {
-          if (pos.coords.accuracy && pos.coords.accuracy > 60) return;
+          if (pos.coords.accuracy && pos.coords.accuracy > 80) return;
           const nLat = pos.coords.latitude, nLng = pos.coords.longitude;
           const moved = (lastGpsLat === null) ? 999 : Math.hypot(nLat - lastGpsLat, nLng - lastGpsLng);
+          if (!didInitialGpsCenter) {
+            didInitialGpsCenter = true;
+            lastGpsLat = nLat; lastGpsLng = nLng;
+            curLat = nLat; curLng = nLng; tgtLat = nLat; tgtLng = nLng;
+            if (userMarker) userMarker.setLatLng([nLat, nLng]);
+            map.setView([nLat, nLng], Math.max(map.getZoom(), 15), { animate: false });
+            return;
+          }
           if (moved > 0.00022) {
             lastGpsLat = nLat; lastGpsLng = nLng;
             if (Date.now() < manualPanUntil) return;
@@ -2991,6 +3080,7 @@
       prefs.chimeOn = !prefs.chimeOn; savePrefs(); openLauncherSettings();
     });
     document.getElementById("btnReplayWelcome").addEventListener("click", () => {
+      window._allowColdBootVoice = true;
       unlockSpeechSync();
       closeSheet();
       runWelcomeAnimation(true);
@@ -3501,21 +3591,69 @@
     if (sz) sz.textContent = updState.sizeText;
   }
 
+  function openUpdateModal(tag, notes, sizeMb) {
+    const m = document.getElementById("updateModal");
+    if (!m) return;
+    document.getElementById("updModalBadge").textContent = "NEW UPDATE";
+    document.getElementById("updModalTitle").textContent = `${APP_VERSION} → ${tag}`;
+    document.getElementById("updModalSize").textContent = sizeMb ? `${sizeMb} MB APK` : "";
+    document.getElementById("updModalNotes").textContent = notes || "• Performance upgrades, native EV Radar, and UI polish.";
+    document.getElementById("updModalProg").classList.remove("active");
+    document.getElementById("updModalActions").style.display = "flex";
+    document.getElementById("updModalCancelRow").style.display = "none";
+    m.classList.add("open");
+  }
+  function closeUpdateModal() {
+    const m = document.getElementById("updateModal");
+    if (m) m.classList.remove("open");
+  }
+  document.getElementById("btnUpdLater")?.addEventListener("click", () => {
+    try { if (updState.latestTag) localStorage.setItem("cc_dismissed_upd_tag", updState.latestTag); } catch (_) {}
+    closeUpdateModal();
+  });
+  document.getElementById("btnUpdInstallNow")?.addEventListener("click", () => {
+    if (updState.apkUrl) {
+      document.getElementById("updModalBadge").textContent = "DOWNLOADING";
+      document.getElementById("updModalProg").classList.add("active");
+      document.getElementById("updModalActions").style.display = "none";
+      document.getElementById("updModalCancelRow").style.display = "flex";
+      runUpdateAction();
+    }
+  });
+  document.getElementById("btnUpdCancel")?.addEventListener("click", () => {
+    try { window.AndroidCockpit && window.AndroidCockpit.cancelUpdateDownload && window.AndroidCockpit.cancelUpdateDownload(); } catch (_) {}
+    updState.downloading = false;
+    syncUpdaterUi();
+    closeUpdateModal();
+  });
+
   window.onUpdaterResult = (jsonStr) => {
     try {
       const r = JSON.parse(jsonStr);
-      if (r.error) {
+      if (r.cancelled) {
+        updState.downloading = false;
+        updState.statusText = "Download cancelled";
+        closeUpdateModal();
+      } else if (r.error) {
+        updState.downloading = false;
         updState.statusText = r.error;
+        if (!r.silent) showToast(r.error);
+        closeUpdateModal();
       } else if (r.hasUpdate) {
         updState.hasUpdate = true;
         updState.latestTag = r.latestTag;
         updState.apkUrl = r.apkUrl;
+        updState.notes = r.notes || "";
+        updState.sizeMb = r.sizeMb || "";
         updState.statusText = `Update ${r.latestTag} available (${r.sizeMb || "1.1"} MB)`;
-        showToast(`Update ${r.latestTag} ready to install`);
+        const dismissed = localStorage.getItem("cc_dismissed_upd_tag") || "";
+        if (!r.silent || dismissed !== r.latestTag) {
+          openUpdateModal(r.latestTag, r.notes, r.sizeMb);
+        }
       } else {
         updState.hasUpdate = false;
         updState.statusText = `Up to date (${APP_VERSION})`;
-        showToast("Cockpit is up to date");
+        if (!r.silent) showToast("Cockpit is up to date");
       }
       syncUpdaterUi();
     } catch (_) {}
@@ -3527,8 +3665,18 @@
     updState.sizeText = `${dlMb} / ${totalMb} MB`;
     updState.statusText = updState.pct >= 100 ? "Opening Android installer..." : `Downloading ${updState.latestTag}...`;
     syncUpdaterUi();
+    const m = document.getElementById("updateModal");
+    if (m) {
+      m.classList.add("open");
+      document.getElementById("updModalProg").classList.add("active");
+      document.getElementById("updModalActions").style.display = "none";
+      document.getElementById("updModalCancelRow").style.display = updState.pct >= 100 ? "none" : "flex";
+      document.getElementById("updModalFill").style.width = `${updState.pct}%`;
+      document.getElementById("updModalPct").textContent = `${updState.pct}%`;
+      document.getElementById("updModalStatus").textContent = `${updState.statusText} · ${updState.sizeText}`;
+    }
     if (updState.pct >= 100) {
-      setTimeout(() => { updState.downloading = false; syncUpdaterUi(); }, 1800);
+      setTimeout(() => { updState.downloading = false; syncUpdaterUi(); closeUpdateModal(); }, 1800);
     }
   };
 
@@ -3720,7 +3868,7 @@
     };
 
     setTimeout(() => {
-      try { window.AndroidCockpit.checkForUpdates(prefs.updateRepo || "microponky-lgtm/Car-Cockpit", APP_VERSION); } catch (_) {}
+      try { (window.AndroidCockpit.checkForUpdatesSilent || window.AndroidCockpit.checkForUpdates).call(window.AndroidCockpit, prefs.updateRepo || "microponky-lgtm/Car-Cockpit", APP_VERSION); } catch (_) {}
     }, 5000);
   }
 
@@ -4092,6 +4240,198 @@
     if (typeof syncNativeRam === "function") syncNativeRam();
   };
 
+  // ─── v1.0.11 LIGHTWEIGHT NATIVE IN-APP EV RADAR (ZERO HEAVY WEBVIEW) ─────
+  const RADAR_CACHE_KEY = "cc_radar_cache_v11";
+  let radarFilter = "all";
+  let radarStations = [];
+  let lastRadarDirectFetch = 0;
+
+  try {
+    const cached = JSON.parse(localStorage.getItem(RADAR_CACHE_KEY) || "null");
+    if (cached && Array.isArray(cached.stations)) {
+      radarStations = cached.stations;
+      window._radarSourceLabel = cached.sourceLabel || "Cached";
+    }
+  } catch (_) {}
+
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+  }
+
+  function renderNativeRadar() {
+    const grid = document.getElementById("radarGrid");
+    const pill = document.getElementById("vmHostPill");
+    if (!grid) return;
+    if (pill && window._radarSourceLabel) pill.textContent = window._radarSourceLabel;
+
+    let list = radarStations.slice();
+    if (radarFilter === "dc") list = list.filter(s => s.dc);
+    else if (radarFilter === "free") list = list.filter(s => typeof s.free === "number" && s.free > 0);
+
+    if (!list.length) {
+      grid.innerHTML = `<div class="radar-empty">${radarStations.length ? "No stations match this filter." : "Tap Refresh to load nearby EV chargers (or connect Companion for offline relay)."}</div>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    list.slice(0, 15).forEach(s => {
+      const card = document.createElement("div");
+      card.className = "radar-card";
+      const kwHtml = s.kw ? `<span class="radar-pill ${s.dc ? "dc" : ""}">${escHtml(String(s.kw))} kW ${s.dc ? "DC" : "AC"}</span>` : (s.dc ? `<span class="radar-pill dc">DC Fast</span>` : `<span class="radar-pill">EV Charger</span>`);
+      const freeHtml = (typeof s.free === "number")
+        ? `<span class="radar-pill free">${escHtml(String(s.free))}${typeof s.total === "number" ? "/" + escHtml(String(s.total)) : ""} Free</span>`
+        : (typeof s.total === "number" ? `<span class="radar-pill">${escHtml(String(s.total))} Bays</span>` : "");
+      const brandHtml = s.brand ? `<span>${escHtml(s.brand)}</span>` : "";
+      const distHtml = typeof s.distKm === "number" ? `<span class="tabular">${escHtml(s.distKm.toFixed(1))} km</span>` : "";
+      const priceHtml = typeof s.price === "number" ? `<span class="tabular">₹${escHtml(String(s.price))}/kWh</span>` : "";
+
+      card.innerHTML = `
+        <div class="radar-card-main">
+          <div class="radar-name">${escHtml(s.name || "EV Charging Station")}</div>
+          <div class="radar-meta">${kwHtml}${freeHtml}${distHtml}${brandHtml}${priceHtml}</div>
+        </div>
+        <button class="radar-nav-btn" type="button">Go ▸</button>`;
+      card.querySelector(".radar-nav-btn").addEventListener("click", () => {
+        if (window.AndroidCockpit && window.AndroidCockpit.openNavigation) {
+          window.AndroidCockpit.openNavigation(Number(s.lat), Number(s.lng), String(s.name || "EV Charger"));
+        } else {
+          window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.lat + "," + s.lng)}`, "_blank", "noopener");
+        }
+      });
+      frag.appendChild(card);
+    });
+    grid.replaceChildren(frag);
+  }
+
+  async function fetchNativeRadar(force) {
+    const now = Date.now();
+    if (!force && now - lastRadarDirectFetch < 180000 && radarStations.length) {
+      renderNativeRadar();
+      return;
+    }
+    lastRadarDirectFetch = now;
+    const lat = Number(lastGpsLat || prefs.homeLat || 28.4595);
+    const lng = Number(lastGpsLng || prefs.homeLng || 77.0266);
+    const pill = document.getElementById("vmHostPill");
+    if (pill) pill.textContent = "Scanning...";
+
+    let parsed = null;
+    let srcLabel = "Native OSM";
+
+    // Source A: Custom Radar URL (<origin>/api/chargers?lat=...&lng=...)
+    const customRaw = (prefs.radarUrl || "").trim();
+    if (customRaw.startsWith("https://")) {
+      try {
+        const u = new URL(customRaw);
+        const apiUrl = (u.pathname.endsWith(".json") || u.pathname.includes("/api/"))
+          ? customRaw
+          : `${u.origin}/api/chargers?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`;
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 5500);
+        const res = await fetch(apiUrl, { signal: ctrl.signal });
+        clearTimeout(tid);
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (res.ok && ct.includes("json")) {
+          const data = await res.json();
+          const arr = Array.isArray(data) ? data : (data.stations || data.chargers || data.data || data.results || []);
+          parsed = arr.map(raw => {
+            const sLat = Number(raw.lat ?? raw.latitude), sLng = Number(raw.lng ?? raw.lon ?? raw.longitude);
+            if (!Number.isFinite(sLat) || !Number.isFinite(sLng)) return null;
+            const kw = Number(raw.kw ?? raw.power_kw ?? raw.max_kw);
+            const tStr = String(raw.type ?? raw.charger_type ?? "").toLowerCase();
+            return {
+              name: String(raw.name || raw.title || "EV Station").slice(0, 56),
+              brand: String(raw.brand || raw.network || raw.operator || "").slice(0, 28),
+              lat: sLat, lng: sLng,
+              kw: Number.isFinite(kw) && kw > 0 ? Math.round(kw) : null,
+              free: raw.free != null ? Number(raw.free) : (raw.available != null ? Number(raw.available) : null),
+              total: raw.total != null ? Number(raw.total) : (raw.capacity != null ? Number(raw.capacity) : null),
+              price: raw.price != null ? Number(raw.price) : (raw.tariff != null ? Number(raw.tariff) : null),
+              dc: typeof raw.dc === "boolean" ? raw.dc : (tStr.includes("dc") || tStr.includes("ccs") || (Number.isFinite(kw) && kw >= 25)),
+              distKm: haversineKm(lat, lng, sLat, sLng)
+            };
+          }).filter(Boolean).sort((a, b) => a.distKm - b.distKm).slice(0, 15);
+          if (parsed.length) srcLabel = "Live · " + u.host;
+        }
+      } catch (_) {}
+    }
+
+    // Source B: Public zero-config OpenStreetMap Overpass fallback
+    if (!parsed || !parsed.length) {
+      try {
+        const q = `[out:json][timeout:8];node["amenity"="charging_station"](around:15000,${lat.toFixed(5)},${lng.toFixed(5)});out body 25;`;
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 8500);
+        const res = await fetch("https://overpass-api.de/api/interpreter", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+          body: "data=" + encodeURIComponent(q),
+          signal: ctrl.signal
+        });
+        clearTimeout(tid);
+        if (res.ok) {
+          const data = await res.json();
+          parsed = (data.elements || []).map(el => {
+            const t = el.tags || {};
+            const sLat = Number(el.lat), sLng = Number(el.lon);
+            if (!Number.isFinite(sLat) || !Number.isFinite(sLng)) return null;
+            const outStr = t["charging_station:output"] || t["socket:type2_combo:output"] || "";
+            const m = String(outStr).match(/(\d+(?:\.\d+)?)/);
+            const kw = m ? Math.round(Number(m[1])) : null;
+            const dc = !!(t["socket:type2_combo"] || t["socket:chademo"] || t["socket:ccs"] || (kw && kw >= 25));
+            const brand = String(t.brand || t.operator || t.network || "").slice(0, 28);
+            const name = String(t.name || (brand ? brand + " EV Charger" : "EV Charging Station")).slice(0, 56);
+            return {
+              name, brand, lat: sLat, lng: sLng, kw,
+              free: null,
+              total: /^\d+$/.test(String(t.capacity || "")) ? Number(t.capacity) : null,
+              price: null, dc,
+              distKm: haversineKm(lat, lng, sLat, sLng)
+            };
+          }).filter(Boolean).sort((a, b) => a.distKm - b.distKm).slice(0, 15);
+          if (parsed.length) srcLabel = `OSM · ${parsed.length} nearby`;
+        }
+      } catch (_) {}
+    }
+
+    if (parsed && parsed.length) {
+      radarStations = parsed;
+      window._radarSourceLabel = srcLabel;
+      try { localStorage.setItem(RADAR_CACHE_KEY, JSON.stringify({ sourceLabel: srcLabel, stations: parsed })); } catch (_) {}
+    } else if (!radarStations.length) {
+      window._radarSourceLabel = "Offline · Relay Ready";
+    }
+    renderNativeRadar();
+  }
+
+  window.onRelayRadar = (jsonStr) => {
+    try {
+      const r = JSON.parse(jsonStr);
+      if (r && Array.isArray(r.stations) && r.stations.length) {
+        radarStations = r.stations.slice(0, 15);
+        window._radarSourceLabel = `Phone Relay · ${radarStations.length} nearby`;
+        try { localStorage.setItem(RADAR_CACHE_KEY, JSON.stringify({ sourceLabel: window._radarSourceLabel, stations: radarStations })); } catch (_) {}
+        renderNativeRadar();
+      }
+    } catch (_) {}
+  };
+
+  document.querySelectorAll("[data-rfilter]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      radarFilter = btn.dataset.rfilter || "all";
+      document.querySelectorAll("[data-rfilter]").forEach(b => b.classList.toggle("active", b === btn));
+      renderNativeRadar();
+    });
+  });
+  document.getElementById("btnRadarRefresh")?.addEventListener("click", () => fetchNativeRadar(true));
+  document.getElementById("segVoltmap")?.addEventListener("click", () => {
+    renderNativeRadar();
+    fetchNativeRadar(false);
+  });
+  renderNativeRadar();
+
 
 
   /* ---------------- OFFLINE GPS RADAR HUD (NEVER A BLANK WHITE MAP) ---------------- */
@@ -4210,5 +4550,31 @@
   }
 })();
 </script>
+
+  <!-- CleanYourTV-Style In-App Update Popup & Live Download Progress Modal -->
+  <div class="upd-modal-backdrop" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updModalTitle">
+    <div class="upd-modal-card">
+      <div class="upd-modal-top">
+        <span class="upd-modal-badge" id="updModalBadge">NEW UPDATE</span>
+        <span class="upd-modal-size tabular" id="updModalSize"></span>
+      </div>
+      <h3 class="upd-modal-title tabular" id="updModalTitle">Update Available</h3>
+      <div class="upd-modal-notes" id="updModalNotes">Latest Car Cockpit improvements and fixes.</div>
+      <div class="upd-modal-prog" id="updModalProg">
+        <div class="upd-modal-track"><div class="upd-modal-fill" id="updModalFill"></div></div>
+        <div class="upd-modal-metrics tabular">
+          <span id="updModalStatus">Downloading APK...</span>
+          <strong id="updModalPct">0%</strong>
+        </div>
+      </div>
+      <div class="upd-modal-actions" id="updModalActions">
+        <button class="upd-modal-btn" id="btnUpdLater" type="button">Later</button>
+        <button class="upd-modal-btn primary" id="btnUpdInstallNow" type="button">Download &amp; Install</button>
+      </div>
+      <div class="upd-modal-actions" id="updModalCancelRow" style="display:none;">
+        <button class="upd-modal-btn" id="btnUpdCancel" type="button">Cancel Download</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

@@ -10,8 +10,8 @@ android {
         applicationId "com.nexonev.companion"
         minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName "1.0.10"
+        versionCode 5
+        versionName "1.0.11"
     }
 
     signingConfigs {

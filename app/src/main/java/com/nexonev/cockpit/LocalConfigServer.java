@@ -143,7 +143,7 @@ public class LocalConfigServer {
 
             // Health ping for Phone Companion auto-discovery
             if ("GET".equalsIgnoreCase(method) && reqPath.startsWith("/ping")) {
-                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.10\"}");
+                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.11\"}");
                 return;
             }
 
@@ -269,6 +269,10 @@ public class LocalConfigServer {
             if (root.has("weather") && !root.isNull("weather")) {
                 String wxJson = root.getJSONObject("weather").toString();
                 evalJs("window.onRelayWeather && window.onRelayWeather(" + JSONObject.quote(wxJson) + ");");
+            }
+            if (root.has("radar") && !root.isNull("radar")) {
+                String radarJson = root.getJSONObject("radar").toString();
+                evalJs("window.onRelayRadar && window.onRelayRadar(" + JSONObject.quote(radarJson) + ");");
             }
         } catch (Exception ignored) {}
     }
