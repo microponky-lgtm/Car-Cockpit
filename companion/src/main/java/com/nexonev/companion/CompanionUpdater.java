@@ -141,7 +141,8 @@ public class CompanionUpdater {
                 }
                 JSONObject rel = new JSONObject(sb.toString());
                 String tag = rel.optString("tag_name", cur);
-                String notes = cleanNotes(rel.optString("body", ""));
+                String rawBody = rel.isNull("body") ? "" : rel.optString("body", "");
+                String notes = cleanNotes(rawBody);
                 JSONArray assets = rel.optJSONArray("assets");
                 String apkUrl = "";
                 long apkBytes = 0L;
@@ -169,7 +170,7 @@ public class CompanionUpdater {
     }
 
     private String cleanNotes(String raw) {
-        if (raw == null || raw.trim().isEmpty()) {
+        if (raw == null || raw.trim().isEmpty() || "null".equalsIgnoreCase(raw.trim())) {
             return "• UI/UX polish, reliability upgrades, and latest Car Cockpit sync improvements.";
         }
         String cleaned = raw.replace("\r\n", "\n")

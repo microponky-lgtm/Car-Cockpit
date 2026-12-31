@@ -143,7 +143,7 @@ public class LocalConfigServer {
 
             // Health ping for Phone Companion auto-discovery
             if ("GET".equalsIgnoreCase(method) && reqPath.startsWith("/ping")) {
-                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.12\"}");
+                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.13\"}");
                 return;
             }
 

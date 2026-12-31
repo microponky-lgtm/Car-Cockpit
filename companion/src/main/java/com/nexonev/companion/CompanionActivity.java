@@ -75,13 +75,30 @@ public class CompanionActivity extends Activity {
     private static final int C_TEXT_PRI     = Color.parseColor("#F3F4F6");
     private static final int C_TEXT_SEC     = Color.parseColor("#94A3B8");
     private static final int C_TEXT_MUTED   = Color.parseColor("#64748B");
-    private static final int C_BRONZE       = Color.parseColor("#C89B54");
-    private static final int C_BRONZE_SOFT  = Color.parseColor("#24C89B54");
-    private static final int C_EMERALD      = Color.parseColor("#34D399");
-    private static final int C_EMERALD_SOFT = Color.parseColor("#1A34D399");
-    private static final int C_EMERALD_BDR  = Color.parseColor("#4D34D399");
+    private int C_BRONZE       = Color.parseColor("#C89B54");
+    private int C_BRONZE_SOFT  = Color.parseColor("#24C89B54");
+    private int C_ACCENT_BDR   = C_ACCENT_BDR;
+    private int C_EMERALD      = Color.parseColor("#C89B54");
+    private int C_EMERALD_SOFT = Color.parseColor("#1FC89B54");
+    private int C_EMERALD_BDR  = C_ACCENT_BDR;
     private static final int C_DANGER       = Color.parseColor("#F87171");
     private static final int C_DANGER_SOFT  = Color.parseColor("#1AF87171");
+
+    private void applyUnifiedAccent() {
+        String mode = sp.getString("accent_mode", "bronze");
+        int base;
+        if ("teal".equals(mode)) base = Color.parseColor("#2DD4BF");
+        else if ("silver".equals(mode)) base = Color.parseColor("#B8C4D4");
+        else if ("crimson".equals(mode)) base = Color.parseColor("#E05A5A");
+        else if ("emerald".equals(mode)) base = Color.parseColor("#34D399");
+        else base = Color.parseColor("#C89B54");
+        C_BRONZE = base;
+        C_BRONZE_SOFT = Color.argb(36, Color.red(base), Color.green(base), Color.blue(base));
+        C_ACCENT_BDR = Color.argb(92, Color.red(base), Color.green(base), Color.blue(base));
+        C_EMERALD = base;
+        C_EMERALD_SOFT = Color.argb(30, Color.red(base), Color.green(base), Color.blue(base));
+        C_EMERALD_BDR = Color.argb(88, Color.red(base), Color.green(base), Color.blue(base));
+    }
     private static final int C_TRACK        = Color.parseColor("#1E2430");
 
     private TextView heroStatusTxt, pillTboxVal, pillMediaVal, pillCloudVal, pillTreelVal;
@@ -127,6 +144,7 @@ public class CompanionActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         sp = getSharedPreferences("companion_prefs", Context.MODE_PRIVATE);
+        applyUnifiedAccent();
         updater = new CompanionUpdater(this);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -220,7 +238,7 @@ public class CompanionActivity extends Activity {
         verPill.setTextSize(10f);
         verPill.setTypeface(Typeface.DEFAULT_BOLD);
         verPill.setPadding(dp(6), dp(2), dp(6), dp(2));
-        verPill.setBackground(roundRect(C_BRONZE_SOFT, Color.parseColor("#55C89B54"), 999));
+        verPill.setBackground(roundRect(C_BRONZE_SOFT, C_ACCENT_BDR, 999));
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         vlp.setMargins(dp(7), 0, 0, 0);
@@ -594,7 +612,7 @@ public class CompanionActivity extends Activity {
         lp1.setMargins(0, dp(2), dp(6), dp(2));
         btnStart.setLayoutParams(lp1);
 
-        Button btnStop = makeBtn("Stop Relay", C_DANGER_SOFT, C_DANGER, v -> {
+        Button btnStop = makeBtn("Stop Relay", C_ELEVATED, C_TEXT_SEC, v -> {
             Intent svc = new Intent(this, CompanionRelayService.class);
             svc.setAction(CompanionRelayService.ACTION_STOP);
             startService(svc);
@@ -653,7 +671,7 @@ public class CompanionActivity extends Activity {
         badge.setTypeface(Typeface.DEFAULT_BOLD);
         badge.setLetterSpacing(0.08f);
         badge.setPadding(dp(8), dp(3), dp(8), dp(3));
-        badge.setBackground(roundRect(C_BRONZE_SOFT, Color.parseColor("#55C89B54"), 999));
+        badge.setBackground(roundRect(C_BRONZE_SOFT, C_ACCENT_BDR, 999));
         topRow.addView(badge);
 
         if (sizeMb > 0.05) {
@@ -882,7 +900,7 @@ public class CompanionActivity extends Activity {
                 heroStatusTxt.setTextColor(C_EMERALD);
             } else if (searching) {
                 dot.setColor(C_BRONZE);
-                heroStatusPill.setBackground(roundRect(C_BRONZE_SOFT, Color.parseColor("#55C89B54"), 999));
+                heroStatusPill.setBackground(roundRect(C_BRONZE_SOFT, C_ACCENT_BDR, 999));
                 heroStatusTxt.setText("Searching");
                 heroStatusTxt.setTextColor(C_BRONZE);
             } else {
@@ -1079,6 +1097,7 @@ public class CompanionActivity extends Activity {
             if (swatchDot != null && swatches != null) swatchDot.setBackground(circleSwatch(swatches[picked]));
             sp.edit().putString(key, vals[picked]).putLong("config_ver", sp.getLong("config_ver", 0L) + 1L).apply();
             CompanionRelayService.notifyConfigChanged();
+            if ("accent_mode".equals(key)) recreate();
         }));
         parent.addView(row);
     }

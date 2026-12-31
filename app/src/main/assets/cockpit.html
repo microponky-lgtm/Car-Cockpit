@@ -2137,6 +2137,32 @@
   <input type="file" id="carFileInput" accept="image/*" style="display:none;">
 </div>
 
+  <!-- CleanYourTV-Style In-App Update Popup & Live Download Progress Modal -->
+  <div class="upd-modal-backdrop" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updModalTitle">
+    <div class="upd-modal-card">
+      <div class="upd-modal-top">
+        <span class="upd-modal-badge" id="updModalBadge">NEW UPDATE</span>
+        <span class="upd-modal-size tabular" id="updModalSize"></span>
+      </div>
+      <h3 class="upd-modal-title tabular" id="updModalTitle">Update Available</h3>
+      <div class="upd-modal-notes" id="updModalNotes">Latest Car Cockpit improvements and fixes.</div>
+      <div class="upd-modal-prog" id="updModalProg">
+        <div class="upd-modal-track"><div class="upd-modal-fill" id="updModalFill"></div></div>
+        <div class="upd-modal-metrics tabular">
+          <span id="updModalStatus">Downloading APK...</span>
+          <strong id="updModalPct">0%</strong>
+        </div>
+      </div>
+      <div class="upd-modal-actions" id="updModalActions">
+        <button class="upd-modal-btn" id="btnUpdLater" type="button">Later</button>
+        <button class="upd-modal-btn primary" id="btnUpdInstallNow" type="button">Download &amp; Install</button>
+      </div>
+      <div class="upd-modal-actions" id="updModalCancelRow" style="display:none;">
+        <button class="upd-modal-btn" id="btnUpdCancel" type="button">Cancel Download</button>
+      </div>
+    </div>
+  </div>
+
 <script>
 (() => {
   /* ---------------- PERSISTENT LAUNCHER PREFS ---------------- */
@@ -3612,7 +3638,8 @@
     document.getElementById("updModalBadge").textContent = "NEW UPDATE";
     document.getElementById("updModalTitle").textContent = `${APP_VERSION} → ${tag}`;
     document.getElementById("updModalSize").textContent = sizeMb ? `${sizeMb} MB APK` : "";
-    document.getElementById("updModalNotes").textContent = notes || "• Performance upgrades, native EV Radar, and UI polish.";
+    const cleanN = (notes && String(notes).trim() && String(notes).trim().toLowerCase() !== "null") ? String(notes).trim() : "• Performance upgrades, native EV Radar, and UI polish.";
+    document.getElementById("updModalNotes").textContent = cleanN;
     document.getElementById("updModalProg").classList.remove("active");
     document.getElementById("updModalActions").style.display = "flex";
     document.getElementById("updModalCancelRow").style.display = "none";
@@ -4269,7 +4296,7 @@
     }
   } catch (_) {}
 
-  function haversineKm(lat1, lng1, lat2, lng2) {
+  function evHaversineKm(lat1, lng1, lat2, lng2) {
     const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
     return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
@@ -4351,7 +4378,7 @@
       const price = (prRaw !== null && prRaw !== undefined && prRaw !== "" && Number.isFinite(Number(prRaw))) ? Number(prRaw) : null;
       const distKm = Number.isFinite(Number(it.distance_km ?? it.distanceKm ?? it.distKm))
         ? Math.round(Number(it.distance_km ?? it.distanceKm ?? it.distKm) * 10) / 10
-        : haversineKm(refLat, refLng, sLat, sLng);
+        : evHaversineKm(refLat, refLng, sLat, sLng);
 
       out.push({ name, brand, lat: sLat, lng: sLng, kw: kw ? Math.round(kw) : null, free, total, price, dc, distKm });
     }
@@ -4498,7 +4525,7 @@
             return {
               name, brand, lat: sLat, lng: sLng, kw, free: null,
               total: /^\d+$/.test(String(t.capacity || "")) ? Number(t.capacity) : null,
-              price: null, dc, distKm: haversineKm(lat, lng, sLat, sLng)
+              price: null, dc, distKm: evHaversineKm(lat, lng, sLat, sLng)
             };
           }).filter(Boolean).sort((a, b) => a.distKm - b.distKm).slice(0, 18);
           if (parsed.length) srcLabel = `OSM · ${parsed.length} nearby`;
@@ -4541,33 +4568,124 @@
     fetchNativeRadar(false);
   });
   renderNativeRadar();
+
+  /* ---------------- OFFLINE GPS RADAR HUD (NEVER A BLANK WHITE MAP) ---------------- */
+  let lastGpsSpeedKmh = 0;
+  let lastGpsHeading = 0;
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    const R = 6371, rad = Math.PI / 180;
+    const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  function bearingDeg(lat1, lon1, lat2, lon2) {
+    const rad = Math.PI / 180;
+    const y = Math.sin((lon2 - lon1) * rad) * Math.cos(lat2 * rad);
+    const x = Math.cos(lat1 * rad) * Math.sin(lat2 * rad) - Math.sin(lat1 * rad) * Math.cos(lat2 * rad) * Math.cos((lon2 - lon1) * rad);
+    return ((Math.atan2(y, x) / rad) + 360) % 360;
+  }
+  function drawOfflineRadar() {
+    const cv = document.getElementById("radarFallback");
+    const stg = document.getElementById("mapStage");
+    if (!cv || !stg) return;
+    const rect = stg.getBoundingClientRect();
+    if (rect.width < 20 || rect.height < 20) return;
+    if (cv.width !== Math.round(rect.width) || cv.height !== Math.round(rect.height)) {
+      cv.width = Math.round(rect.width);
+      cv.height = Math.round(rect.height);
+    }
+    const ctx = cv.getContext("2d");
+    const w = cv.width, h = cv.height, cx = w * 0.5, cy = h * 0.52;
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = isLight ? "#e6e8e2" : "#0b0d12";
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle concentric radar rings
+    const maxR = Math.min(w, h) * 0.42;
+    ctx.strokeStyle = isLight ? "rgba(25,28,32,0.10)" : "rgba(255,255,255,0.07)";
+    ctx.lineWidth = 1;
+    [0.33, 0.66, 1.0].forEach(f => {
+      ctx.beginPath(); ctx.arc(cx, cy, maxR * f, 0, Math.PI * 2); ctx.stroke();
+    });
+    // Crosshair
+    ctx.beginPath();
+    ctx.moveTo(cx - maxR, cy); ctx.lineTo(cx + maxR, cy);
+    ctx.moveTo(cx, cy - maxR); ctx.lineTo(cx, cy + maxR);
+    ctx.stroke();
+
+    // Bearing markers to Home & Work
+    const lat = lastGpsLat !== null ? lastGpsLat : Number(prefs.homeLat || 28.4595);
+    const lng = lastGpsLng !== null ? lastGpsLng : Number(prefs.homeLng || 77.0266);
+    const targets = [
+      { label: "Home", lat: Number(prefs.homeLat), lng: Number(prefs.homeLng), color: "#c89b54" },
+      { label: "Work", lat: Number(prefs.workLat), lng: Number(prefs.workLng), color: "#5da9e9" }
+    ];
+    ctx.font = "600 10px system-ui, sans-serif";
+    targets.forEach(t => {
+      if (Number.isNaN(t.lat) || Number.isNaN(t.lng)) return;
+      const km = haversineKm(lat, lng, t.lat, t.lng);
+      const brg = (bearingDeg(lat, lng, t.lat, t.lng) - 90) * Math.PI / 180;
+      const r = Math.min(maxR * 0.92, Math.max(maxR * 0.25, (km / 15) * maxR));
+      const px = cx + Math.cos(brg) * r, py = cy + Math.sin(brg) * r;
+      ctx.fillStyle = t.color;
+      ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = isLight ? "#1b1d20" : "#e8eaed";
+      ctx.fillText(`${t.label} ${km < 1 ? Math.round(km * 1000) + "m" : km.toFixed(1) + "km"}`, px + 7, py + 3);
+    });
+
+    // Center live puck
+    ctx.fillStyle = "#3b82f6";
+    ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
+
+    // Offline HUD badge bottom-left
+    ctx.fillStyle = isLight ? "rgba(25,28,32,0.58)" : "rgba(255,255,255,0.45)";
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.fillText(lastGpsSpeedKmh > 1 ? `GPS RADAR · ${Math.round(lastGpsSpeedKmh)} km/h` : "OFFLINE GPS RADAR", 12, h - 58);
+  }
+  const mapStageEl = document.getElementById("mapStage");
+  if (typeof L === "undefined" && mapStageEl) {
+    mapStageEl.classList.add("offline-radar");
+  }
+  setTimeout(drawOfflineRadar, 400);
+  window.addEventListener("resize", drawOfflineRadar);
+  setInterval(() => {
+    if (document.hidden || document.body.classList.contains("stealth-open")) return;
+    if (resolveTheme() !== prefs.theme) { applyPrefs(); drawOfflineRadar(); }
+  }, 300000);
+
+  const btnTheme = document.getElementById("btnThemeToggle");
+  if (btnTheme) btnTheme.addEventListener("click", () => {
+    const order = ["auto", "dark", "light"];
+    const next = order[(order.indexOf(prefs.themeMode || "auto") + 1) % order.length];
+    prefs.themeMode = next;
+    savePrefs(); applyPrefs(); drawOfflineRadar(); if (backdrop.classList.contains("open") && document.getElementById("inpCarName")) openLauncherSettings(true);
+    showToast(next === "auto" ? `Theme: Auto (${prefs.theme === "light" ? "Day" : "Night"})` : next === "dark" ? "Theme: Night Obsidian" : "Theme: Daylight Anti-Glare");
+  });
+  const btnHl = document.getElementById("btnHeadlights");
+  if (btnHl) btnHl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const curOn = document.getElementById("carHeroFrame").classList.contains("lights-on");
+    prefs.headlightsMode = curOn ? "off" : "on";
+    savePrefs(); syncHeadlights(prefs.theme);
+    showToast(curOn ? "Headlights Off" : "Headlights On");
+  });
+  const btnEditRadar = document.getElementById("btnEditRadarUrl");
+  if (btnEditRadar) btnEditRadar.addEventListener("click", (e) => { e.stopPropagation(); openLauncherSettings(false); setTimeout(() => { const el = document.getElementById("inpRadarUrl"); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120); });
+
+  /* ---------------- INIT ---------------- */
+  applyPrefs();
+  if (prefs.welcomeOn) {
+    const extMusic = !!(window.AndroidCockpit && window.AndroidCockpit.isExternalMusicPlaying && window.AndroidCockpit.isExternalMusicPlaying());
+    window._allowColdBootVoice = !extMusic;
+    runWelcomeAnimation(!!window.AndroidCockpit && !extMusic);
+  } else {
+    cancelWelcome();
+  }
+
 })();
 </script>
 
-  <!-- CleanYourTV-Style In-App Update Popup & Live Download Progress Modal -->
-  <div class="upd-modal-backdrop" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updModalTitle">
-    <div class="upd-modal-card">
-      <div class="upd-modal-top">
-        <span class="upd-modal-badge" id="updModalBadge">NEW UPDATE</span>
-        <span class="upd-modal-size tabular" id="updModalSize"></span>
-      </div>
-      <h3 class="upd-modal-title tabular" id="updModalTitle">Update Available</h3>
-      <div class="upd-modal-notes" id="updModalNotes">Latest Car Cockpit improvements and fixes.</div>
-      <div class="upd-modal-prog" id="updModalProg">
-        <div class="upd-modal-track"><div class="upd-modal-fill" id="updModalFill"></div></div>
-        <div class="upd-modal-metrics tabular">
-          <span id="updModalStatus">Downloading APK...</span>
-          <strong id="updModalPct">0%</strong>
-        </div>
-      </div>
-      <div class="upd-modal-actions" id="updModalActions">
-        <button class="upd-modal-btn" id="btnUpdLater" type="button">Later</button>
-        <button class="upd-modal-btn primary" id="btnUpdInstallNow" type="button">Download &amp; Install</button>
-      </div>
-      <div class="upd-modal-actions" id="updModalCancelRow" style="display:none;">
-        <button class="upd-modal-btn" id="btnUpdCancel" type="button">Cancel Download</button>
-      </div>
-    </div>
-  </div>
 </body>
 </html>

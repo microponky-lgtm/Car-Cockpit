@@ -148,7 +148,9 @@ public class AppUpdater {
 
                 JSONObject rel = new JSONObject(sb.toString());
                 String latestTag = rel.optString("tag_name", currentVersion);
-                String notes = rel.optString("body", "")
+                String rawBody = rel.isNull("body") ? "" : rel.optString("body", "");
+                if ("null".equalsIgnoreCase(rawBody.trim())) rawBody = "";
+                String notes = rawBody
                         .replace("\r\n", "\n")
                         .replaceAll("(?m)^#{1,4}\\s*", "")
                         .replace("**", "")
@@ -176,6 +178,7 @@ public class AppUpdater {
                 out.put("silent", silent);
                 out.put("latestTag", latestTag);
                 out.put("apkUrl", apkUrl);
+                if (notes.isEmpty()) notes = "• Performance upgrades, UI polish, and latest EV Radar improvements.";
                 out.put("notes", notes.length() > 600 ? notes.substring(0, 597) + "..." : notes);
                 out.put("sizeMb", String.format(Locale.US, "%.1f", apkBytes / (1024.0 * 1024.0)));
                 emitResult(out.toString());

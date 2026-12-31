@@ -58,9 +58,10 @@ jobs:
             sed -i "s/versionName \"[^\"]*\"/versionName \"${TAG#v}\"/" companion/build.gradle
           fi
           if [ -f CHANGELOG.md ]; then
-            awk '/^## \[/{if(found) exit; found=1; next} found' CHANGELOG.md > release_notes.md
-          else
-            echo "Release $TAG" > release_notes.md
+            awk '/^## /{if(found) exit; found=1; next} found' CHANGELOG.md > release_notes.md
+          fi
+          if [ ! -s release_notes.md ]; then
+            echo "• Latest Car Cockpit & Cockpit Companion improvements ($TAG)." > release_notes.md
           fi
 
       - name: Build Both Release APKs (TBox Launcher + Phone Companion)
