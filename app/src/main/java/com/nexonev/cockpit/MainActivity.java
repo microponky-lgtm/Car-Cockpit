@@ -21,13 +21,33 @@ import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 public class MainActivity extends Activity {
+
+    private static final Pattern ARCGIS_TILE_PATTERN = Pattern.compile(
+            "https://services\\.arcgisonline\\.com/ArcGIS/rest/services/(?:Canvas/)?([A-Za-z0-9_]+)/MapServer/tile/(\\d+)/(\\d+)/(\\d+)"
+    );
+    private static final long MAX_TILE_CACHE_BYTES = 150L * 1024L * 1024L;
 
     private FrameLayout rootLayout;
     private WebView mainWebView;
@@ -35,6 +55,8 @@ public class MainActivity extends Activity {
     private WebView overlayWebView;
     private CockpitBridge bridge;
     private TreelBleScanner treelScanner;
+    private File tileCacheRoot;
+
     private final Handler mediaPollHandler = new Handler(Looper.getMainLooper());
     private final Runnable mediaPollRunnable = new Runnable() {
         @Override
@@ -51,6 +73,9 @@ public class MainActivity extends Activity {
             String track = i.getStringExtra("track");
             String artist = i.getStringExtra("artist");
             boolean playing = i.getBooleanExtra("playing", true);
+            if ("com.android.music.playbackcomplete".equals(i.getAction())) {
+                playing = false;
+            }
             if (track != null && !track.isEmpty()) {
                 MediaBridgeService.pushMedia(track, artist != null ? artist : "", playing);
             }
@@ -64,20 +89,29 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         enableImmersiveMode();
 
+        tileCacheRoot = new File(getFilesDir(), "map_tiles");
+        if (!tileCacheRoot.exists()) tileCacheRoot.mkdirs();
+        new Thread(this::trimTileCacheIfNeeded).start();
+
         rootLayout = new FrameLayout(this);
         rootLayout.setBackgroundColor(Color.BLACK);
 
         mainWebView = new WebView(this);
         mainWebView.setBackgroundColor(Color.BLACK);
+        mainWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         WebSettings ws = mainWebView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setGeolocationEnabled(true);
         ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(false);
         ws.setAllowFileAccessFromFileURLs(false);
         ws.setAllowUniversalAccessFromFileURLs(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            ws.setOffscreenPreRaster(true);
+        }
 
         mainWebView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -86,6 +120,18 @@ public class MainActivity extends Activity {
             }
         });
         mainWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request != null && request.getUrl() != null) {
+                    String url = request.getUrl().toString();
+                    Matcher m = ARCGIS_TILE_PATTERN.matcher(url);
+                    if (m.find()) {
+                        return serveOrCacheMapTile(url, m.group(1), m.group(2), m.group(3), m.group(4));
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
@@ -107,11 +153,15 @@ public class MainActivity extends Activity {
 
         requestRuntimePermissions();
         MediaBridgeService.attachWebView(mainWebView);
+        bridge.startRelayListener();
+
         IntentFilter mf = new IntentFilter();
         mf.addAction("com.android.music.metachanged");
         mf.addAction("com.android.music.playstatechanged");
+        mf.addAction("com.android.music.playbackcomplete");
         mf.addAction("com.spotify.music.metadatachanged");
         mf.addAction("com.spotify.music.playbackstatechanged");
+        mf.addAction("android.bluetooth.avrcp-controller.profile.action.TRACK_EVENT");
         try {
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaReceiver, mf, Context.RECEIVER_EXPORTED);
             else registerReceiver(mediaReceiver, mf);
@@ -123,7 +173,77 @@ public class MainActivity extends Activity {
             }
         }));
         bridge.setTreelScanner(treelScanner);
-        treelScanner.start();
+        // Defer BLE start +350ms so initial WebView layout on Allwinner A133 stays 60fps
+        mediaPollHandler.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed() && treelScanner != null) {
+                treelScanner.start();
+            }
+        }, 350);
+    }
+
+    /** Cache-first persistent ArcGIS map tile server (works 100% offline once visited or prefetched). */
+    private WebResourceResponse serveOrCacheMapTile(String urlStr, String layer, String z, String y, String x) {
+        File tileFile = new File(new File(new File(new File(tileCacheRoot, layer), z), y), x + ".png");
+        try {
+            if (tileFile.exists() && tileFile.length() > 0) {
+                tileFile.setLastModified(System.currentTimeMillis());
+                return new WebResourceResponse("image/png", null, new FileInputStream(tileFile));
+            }
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setConnectTimeout(2500);
+                conn.setReadTimeout(3500);
+                conn.setRequestProperty("User-Agent", "CarCockpit/1.0.5 (Android)");
+                if (conn.getResponseCode() == 200) {
+                    File parent = tileFile.getParentFile();
+                    if (parent != null && !parent.exists()) parent.mkdirs();
+                    File tmp = new File(parent, x + ".tmp");
+                    try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                        byte[] buf = new byte[4096];
+                        int r;
+                        while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
+                    }
+                    if (tmp.length() > 0 && tmp.renameTo(tileFile)) {
+                        return new WebResourceResponse("image/png", null, new FileInputStream(tileFile));
+                    }
+                    tmp.delete();
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        } catch (Exception ignored) {}
+        // Fast offline 204 so Leaflet never hangs on TCP timeout or draws broken tile icons
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse("image/png", null, 204, "No Content", headers, new ByteArrayInputStream(new byte[0]));
+    }
+
+    private void trimTileCacheIfNeeded() {
+        try {
+            java.util.List<File> all = new java.util.ArrayList<>();
+            long total = collectFiles(tileCacheRoot, all);
+            if (total <= MAX_TILE_CACHE_BYTES) return;
+            all.sort(Comparator.comparingLong(File::lastModified));
+            long target = (long) (MAX_TILE_CACHE_BYTES * 0.8);
+            for (File f : all) {
+                if (total <= target) break;
+                long len = f.length();
+                if (f.delete()) total -= len;
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private long collectFiles(File dir, java.util.List<File> out) {
+        if (dir == null || !dir.exists()) return 0;
+        File[] children = dir.listFiles();
+        if (children == null) return 0;
+        long sum = 0;
+        for (File c : children) {
+            if (c.isDirectory()) sum += collectFiles(c, out);
+            else { out.add(c); sum += c.length(); }
+        }
+        return sum;
     }
 
     private boolean isAllowedOverlayUrl(String url) {
@@ -137,7 +257,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Isolated, lazy-created, zero-JS-bridge WebView for HTTPS EV PWAs (destroyed on close). */
     @SuppressLint("SetJavaScriptEnabled")
     public void openOverlayWebView(final String url) {
         if (!isAllowedOverlayUrl(url)) return;
@@ -261,6 +380,7 @@ public class MainActivity extends Activity {
         super.onResume();
         if (mainWebView != null) mainWebView.onResume();
         if (overlayWebView != null) overlayWebView.onResume();
+        if (treelScanner != null) treelScanner.start();
         MediaBridgeService.forcePoll();
         mediaPollHandler.removeCallbacks(mediaPollRunnable);
         mediaPollHandler.postDelayed(mediaPollRunnable, 2500);

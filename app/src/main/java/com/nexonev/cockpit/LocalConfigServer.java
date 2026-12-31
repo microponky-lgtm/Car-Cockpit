@@ -25,53 +25,56 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class LocalConfigServer {
 
     private static final int PORT = 8765;
-    private static final int MAX_BODY = 4096;
+    private static final int MAX_BODY = 131072; // 128 KB (supports base64 album art + live JSON)
     private static final int MAX_AUTH_FAILURES = 15;
     private final Activity activity;
     private final WebView webView;
     private ServerSocket serverSocket;
     private ExecutorService pool;
-    private ScheduledExecutorService autoStop;
     private volatile boolean running = false;
     private volatile String sessionToken = "";
+    private volatile long tokenExpiresAt = 0L;
     private final AtomicInteger authFailures = new AtomicInteger(0);
+    private final AtomicReference<String> pendingMediaCmd = new AtomicReference<>("");
 
     public LocalConfigServer(Activity activity, WebView webView) {
         this.activity = activity;
         this.webView = webView;
     }
 
-    public synchronized String startAndGetUrl() {
-        String ip = getLocalIpv4();
-        if (ip == null) return "";
+    /** Starts the local LAN listener silently so Phone Companion Relay (/sync) works anytime on AutoKit Wi-Fi. */
+    public synchronized void ensureListening() {
         if (!running) {
-            byte[] rnd = new byte[6];
-            new SecureRandom().nextBytes(rnd);
-            StringBuilder sb = new StringBuilder(12);
-            for (byte b : rnd) sb.append(String.format(Locale.US, "%02x", b & 0xFF));
-            sessionToken = sb.toString();
-            authFailures.set(0);
             running = true;
             pool = Executors.newCachedThreadPool();
             pool.execute(this::serveLoop);
-            scheduleAutoStop();
         }
+    }
+
+    public synchronized String startAndGetUrl() {
+        String ip = getLocalIpv4();
+        if (ip == null) return "";
+        ensureListening();
+        byte[] rnd = new byte[6];
+        new SecureRandom().nextBytes(rnd);
+        StringBuilder sb = new StringBuilder(12);
+        for (byte b : rnd) sb.append(String.format(Locale.US, "%02x", b & 0xFF));
+        sessionToken = sb.toString();
+        tokenExpiresAt = System.currentTimeMillis() + 5L * 60L * 1000L;
+        authFailures.set(0);
         return "http://" + ip + ":" + PORT + "/?t=" + sessionToken;
     }
 
-    private void scheduleAutoStop() {
-        if (autoStop != null) {
-            try { autoStop.shutdownNow(); } catch (Exception ignored) {}
+    public void queueMediaCommand(String cmd) {
+        if (cmd != null && !cmd.isEmpty()) {
+            pendingMediaCmd.set(cmd);
         }
-        autoStop = Executors.newSingleThreadScheduledExecutor();
-        autoStop.schedule(this::stop, 5, TimeUnit.MINUTES);
     }
 
     private void serveLoop() {
@@ -104,10 +107,6 @@ public class LocalConfigServer {
                 writeResp(sock.getOutputStream(), "403 Forbidden", "text/plain", "Local Wi-Fi only.");
                 return;
             }
-            if (authFailures.get() >= MAX_AUTH_FAILURES) {
-                writeResp(sock.getOutputStream(), "429 Too Many Requests", "text/plain", "Session locked. Re-open Setup from Phone.");
-                return;
-            }
             InputStream in = sock.getInputStream();
             ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
             int prev3 = 0, prev2 = 0, prev1 = 0, b;
@@ -118,7 +117,7 @@ public class LocalConfigServer {
                     headerDone = true;
                     break;
                 }
-                if (headerBuf.size() >= MAX_BODY) break;
+                if (headerBuf.size() >= 8192) break;
                 prev3 = prev2; prev2 = prev1; prev1 = b;
             }
             if (!headerDone) {
@@ -128,8 +127,7 @@ public class LocalConfigServer {
             String headers = headerBuf.toString("UTF-8");
             String[] lines = headers.split("\r\n");
             if (lines.length == 0) return;
-            String reqLine = lines[0];
-            String[] parts = reqLine.split(" ");
+            String[] parts = lines[0].split(" ");
             String method = parts.length > 0 ? parts[0] : "GET";
             String reqPath = parts.length > 1 ? parts[1] : "/";
             int contentLen = 0;
@@ -143,32 +141,54 @@ public class LocalConfigServer {
                 return;
             }
 
+            // Health ping for Phone Companion auto-discovery
+            if ("GET".equalsIgnoreCase(method) && reqPath.startsWith("/ping")) {
+                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.5\"}");
+                return;
+            }
+
+            // Phone Companion Relay push endpoint (LAN-only, pushes AA Media + Treel BLE + Chargers + Weather)
+            if ("POST".equalsIgnoreCase(method) && reqPath.startsWith("/sync")) {
+                byte[] bodyBytes = readExact(in, contentLen);
+                if (bodyBytes == null) {
+                    writeResp(sock.getOutputStream(), "400 Bad Request", "text/plain", "Incomplete sync body.");
+                    return;
+                }
+                handleCompanionSync(new String(bodyBytes, StandardCharsets.UTF_8));
+                String cmd = pendingMediaCmd.getAndSet("");
+                JSONObject reply = new JSONObject();
+                reply.put("ok", true);
+                if (!cmd.isEmpty()) reply.put("cmd", cmd);
+                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", reply.toString());
+                return;
+            }
+
+            // Phone Wi-Fi Setup Form (requires active 5-min 12-char session token)
+            if (authFailures.get() >= MAX_AUTH_FAILURES) {
+                writeResp(sock.getOutputStream(), "429 Too Many Requests", "text/plain", "Session locked. Re-open Setup from Phone.");
+                return;
+            }
             String token = null;
             try {
                 token = Uri.parse("http://localhost" + reqPath).getQueryParameter("t");
             } catch (Exception ignored) {}
             boolean tokenOk = token != null
                     && !sessionToken.isEmpty()
+                    && System.currentTimeMillis() <= tokenExpiresAt
                     && MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), sessionToken.getBytes(StandardCharsets.UTF_8));
             if (!tokenOk) {
                 authFailures.incrementAndGet();
-                writeResp(sock.getOutputStream(), "403 Forbidden", "text/plain", "Invalid setup token. Scan the QR code or use the exact URL shown in Car Cockpit.");
+                writeResp(sock.getOutputStream(), "403 Forbidden", "text/plain", "Invalid or expired setup token. Scan the QR code in Car Cockpit Settings.");
                 return;
             }
 
             if ("POST".equalsIgnoreCase(method)) {
-                byte[] bodyBytes = new byte[contentLen];
-                int got = 0;
-                while (got < contentLen) {
-                    int r = in.read(bodyBytes, got, contentLen - got);
-                    if (r == -1) break;
-                    got += r;
-                }
-                if (got < contentLen) {
+                byte[] bodyBytes = readExact(in, contentLen);
+                if (bodyBytes == null) {
                     writeResp(sock.getOutputStream(), "400 Bad Request", "text/plain", "Incomplete request body.");
                     return;
                 }
-                String body = new String(bodyBytes, 0, got, StandardCharsets.UTF_8);
+                String body = new String(bodyBytes, StandardCharsets.UTF_8);
                 Map<String, String> form = parseForm(body);
                 String chargerUrl = sanitizeHttpsUrl(form.get("chargerUrl"));
                 String radarUrl = sanitizeHttpsUrl(form.get("radarUrl"));
@@ -183,12 +203,7 @@ public class LocalConfigServer {
                 if (!homeCoords.isEmpty()) payload.put("homeCoords", homeCoords);
                 if (!workCoords.isEmpty()) payload.put("workCoords", workCoords);
 
-                final String jsArg = JSONObject.quote(payload.toString());
-                activity.runOnUiThread(() -> {
-                    if (!activity.isFinishing() && !activity.isDestroyed() && webView != null) {
-                        webView.evaluateJavascript("window.onPhoneConfigSaved && window.onPhoneConfigSaved(" + jsArg + ");", null);
-                    }
-                });
+                evalJs("window.onPhoneConfigSaved && window.onPhoneConfigSaved(" + JSONObject.quote(payload.toString()) + ");");
 
                 String okHtml = "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
                         + "<title>Saved to Car Cockpit</title><style>body{font-family:system-ui,sans-serif;background:#090b0f;color:#f5f3ee;padding:28px;max-width:460px;margin:auto;text-align:center}"
@@ -217,6 +232,47 @@ public class LocalConfigServer {
                 writeResp(sock.getOutputStream(), "200 OK", "text/html; charset=utf-8", formHtml);
             }
         } catch (Exception ignored) {}
+    }
+
+    private void handleCompanionSync(String jsonStr) {
+        try {
+            JSONObject root = new JSONObject(jsonStr);
+            if (root.has("media") && !root.isNull("media")) {
+                String mediaJson = root.getJSONObject("media").toString();
+                evalJs("window.onNativeMediaUpdate && window.onNativeMediaUpdate(" + JSONObject.quote(mediaJson) + ");");
+            }
+            if (root.has("treel") && !root.isNull("treel")) {
+                String treelJson = root.getJSONObject("treel").toString();
+                evalJs("window.onTreelUpdate && window.onTreelUpdate(" + JSONObject.quote(treelJson) + ");");
+            }
+            if (root.has("chargers") && !root.isNull("chargers")) {
+                String chgJson = root.getJSONObject("chargers").toString();
+                evalJs("window.onRelayChargers && window.onRelayChargers(" + JSONObject.quote(chgJson) + ");");
+            }
+            if (root.has("weather") && !root.isNull("weather")) {
+                String wxJson = root.getJSONObject("weather").toString();
+                evalJs("window.onRelayWeather && window.onRelayWeather(" + JSONObject.quote(wxJson) + ");");
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void evalJs(String script) {
+        activity.runOnUiThread(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed() && webView != null) {
+                webView.evaluateJavascript(script, null);
+            }
+        });
+    }
+
+    private byte[] readExact(InputStream in, int len) throws Exception {
+        byte[] buf = new byte[len];
+        int got = 0;
+        while (got < len) {
+            int r = in.read(buf, got, len - got);
+            if (r == -1) return null;
+            got += r;
+        }
+        return buf;
     }
 
     private String sanitizeHttpsUrl(String raw) {
@@ -298,10 +354,6 @@ public class LocalConfigServer {
         running = false;
         try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
         serverSocket = null;
-        if (autoStop != null) {
-            try { autoStop.shutdownNow(); } catch (Exception ignored) {}
-            autoStop = null;
-        }
         if (pool != null) {
             try { pool.shutdownNow(); } catch (Exception ignored) {}
             pool = null;

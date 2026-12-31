@@ -9,10 +9,14 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.AssetFileDescriptor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Process;
 import android.os.SystemClock;
@@ -28,6 +32,9 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
@@ -42,11 +49,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CockpitBridge {
 
     private static final int MAX_JSON_BYTES = 256 * 1024;
-    private static final long LIVE_APP_WINDOW_MS = 4L * 60L * 60L * 1000L; // 4 hours
+    private static final long LIVE_APP_WINDOW_MS = 4L * 60L * 60L * 1000L;
 
     private final MainActivity activity;
     private final WebView webView;
@@ -54,6 +64,11 @@ public class CockpitBridge {
     private final AppUpdater updater;
     private TreelBleScanner treelScanner;
     private final LocalConfigServer configServer;
+    private MediaPlayer welcomePlayer;
+    private AudioFocusRequest welcomeFocusReq;
+    private final ExecutorService tileExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean prefetchRunning = new AtomicBoolean(false);
+
     private static final Set<String> RAM_WHITELIST = new HashSet<>(Arrays.asList(
             "com.nexonev.cockpit",
             "cn.manstep.phonemirrorBox",
@@ -63,12 +78,93 @@ public class CockpitBridge {
             "com.android.systemui"
     ));
 
+    // User-safe heavy apps that should remain cleanable even though their package starts with com.android.
+    private static final Set<String> EXPLICIT_CLEANABLE_OVERRIDES = new HashSet<>(Arrays.asList(
+            "com.android.chrome",
+            "com.android.vending"
+    ));
+
     public CockpitBridge(MainActivity activity, WebView webView) {
         this.activity = activity;
         this.webView = webView;
         this.updater = new AppUpdater(activity, webView);
         this.configServer = new LocalConfigServer(activity, webView);
         this.tts = null;
+    }
+
+    public void startRelayListener() {
+        configServer.ensureListening();
+    }
+
+    /** Plays welcome voice via native MediaPlayer + AudioFocus ducking; auto-skips if AA music is active! */
+    @JavascriptInterface
+    public boolean playWelcomeVoice(String clipKey, boolean forcePlay) {
+        if (clipKey == null || !clipKey.matches("^[a-z]+_[a-z]+$")) return false;
+        try {
+            AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            if (!forcePlay && am.isMusicActive()) {
+                return false; // Android Auto or BT music is already playing — never overlap!
+            }
+            stopWelcomeVoice();
+
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build();
+            AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(false)
+                    .setOnAudioFocusChangeListener(change -> {
+                        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                            stopWelcomeVoice();
+                        }
+                    })
+                    .build();
+            int focus = am.requestAudioFocus(req);
+            if (focus != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false;
+            welcomeFocusReq = req;
+
+            AssetFileDescriptor afd = activity.getAssets().openFd("audio/" + clipKey + ".mp3");
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(attrs);
+            mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+            afd.close();
+            mp.setOnCompletionListener(p -> stopWelcomeVoice());
+            mp.setOnErrorListener((p, what, extra) -> { stopWelcomeVoice(); return true; });
+            mp.prepare();
+            mp.start();
+            welcomePlayer = mp;
+            return true;
+        } catch (Exception e) {
+            stopWelcomeVoice();
+            return false;
+        }
+    }
+
+    private synchronized void stopWelcomeVoice() {
+        if (welcomePlayer != null) {
+            try { if (welcomePlayer.isPlaying()) welcomePlayer.stop(); } catch (Exception ignored) {}
+            try { welcomePlayer.release(); } catch (Exception ignored) {}
+            welcomePlayer = null;
+        }
+        if (welcomeFocusReq != null) {
+            try {
+                AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+                if (am != null) am.abandonAudioFocusRequest(welcomeFocusReq);
+            } catch (Exception ignored) {}
+            welcomeFocusReq = null;
+        }
+    }
+
+    @JavascriptInterface
+    public boolean isLowRamDevice() {
+        try {
+            ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+            return am != null && am.isLowRamDevice();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @JavascriptInterface
@@ -225,6 +321,8 @@ public class CockpitBridge {
                 webView.postDelayed(MediaBridgeService::forcePoll, 350);
                 return;
             }
+            // Queue for Phone Companion Relay when running on Low-RAM TBox alongside Android Auto
+            configServer.queueMediaCommand(action);
             AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
             if (am == null) return;
             int code = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
@@ -359,6 +457,109 @@ public class CockpitBridge {
         return configServer.startAndGetUrl();
     }
 
+    /** 1-Tap Wi-Fi Offline Map Prefetch: Smart Tiered Z12-Z14 (12km) + Z15 (4km) around Home & Work. */
+    @JavascriptInterface
+    public void prefetchOfflineTiles(double lat1, double lng1, double lat2, double lng2) {
+        if (!prefetchRunning.compareAndSet(false, true)) {
+            emitPrefetch(0, 0, "Offline map download already running");
+            return;
+        }
+        tileExecutor.execute(() -> {
+            try {
+                File cacheRoot = new File(activity.getFilesDir(), "map_tiles");
+                String[][] layers = {
+                        {"World_Dark_Gray_Base", "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/"},
+                        {"World_Light_Gray_Base", "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/"}
+                };
+                Set<String> keys = new HashSet<>();
+                List<String[]> jobs = new ArrayList<>();
+                double[][] centers = {{lat1, lng1}, {lat2, lng2}};
+                int[][] zoomRadii = {{12, 2}, {13, 3}, {14, 5}, {15, 4}};
+                for (double[] c : centers) {
+                    if (Math.abs(c[0]) > 85 || Math.abs(c[1]) > 180) continue;
+                    for (int[] zr : zoomRadii) {
+                        int z = zr[0], r = zr[1];
+                        int cx = lonToTileX(c[1], z);
+                        int cy = latToTileY(c[0], z);
+                        for (int dy = -r; dy <= r; dy++) {
+                            for (int dx = -r; dx <= r; dx++) {
+                                int tx = cx + dx, ty = cy + dy;
+                                if (tx < 0 || ty < 0) continue;
+                                for (String[] lyr : layers) {
+                                    String k = lyr[0] + "/" + z + "/" + ty + "/" + tx;
+                                    if (keys.add(k)) {
+                                        jobs.add(new String[]{lyr[0], lyr[1] + z + "/" + ty + "/" + tx, String.valueOf(z), String.valueOf(ty), String.valueOf(tx)});
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                int total = jobs.size();
+                int done = 0;
+                emitPrefetch(0, total, "Downloading offline maps...");
+                for (String[] j : jobs) {
+                    File f = new File(new File(new File(new File(cacheRoot, j[0]), j[2]), j[3]), j[4] + ".png");
+                    if (!f.exists() || f.length() == 0) {
+                        downloadTileQuietly(j[1], f);
+                        try { Thread.sleep(90); } catch (InterruptedException ignored) { break; }
+                    }
+                    done++;
+                    if (done % 12 == 0 || done == total) {
+                        emitPrefetch(done, total, done == total ? "Offline map ready (" + total + " tiles cached)" : "Cached " + done + " / " + total + " tiles");
+                    }
+                }
+            } catch (Exception e) {
+                emitPrefetch(0, 0, "Offline download interrupted — connect Wi-Fi and retry");
+            } finally {
+                prefetchRunning.set(false);
+            }
+        });
+    }
+
+    private void downloadTileQuietly(String urlStr, File dest) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(4000);
+            conn.setRequestProperty("User-Agent", "CarCockpit/1.0.5 (Android)");
+            if (conn.getResponseCode() == 200) {
+                File p = dest.getParentFile();
+                if (p != null && !p.exists()) p.mkdirs();
+                File tmp = new File(p, dest.getName() + ".tmp");
+                try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                    byte[] buf = new byte[4096];
+                    int r;
+                    while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
+                }
+                if (tmp.length() > 0) tmp.renameTo(dest);
+                else tmp.delete();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private int lonToTileX(double lon, int z) {
+        return (int) Math.floor((lon + 180.0) / 360.0 * (1 << z));
+    }
+
+    private int latToTileY(double lat, int z) {
+        double rad = Math.toRadians(lat);
+        return (int) Math.floor((1.0 - Math.log(Math.tan(rad) + 1.0 / Math.cos(rad)) / Math.PI) / 2.0 * (1 << z));
+    }
+
+    private void emitPrefetch(int done, int total, String msg) {
+        activity.runOnUiThread(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed() && webView != null) {
+                webView.evaluateJavascript("window.onTilePrefetchProgress && window.onTilePrefetchProgress("
+                        + done + "," + total + "," + JSONObject.quote(msg) + ");", null);
+            }
+        });
+    }
+
     @JavascriptInterface
     public String fetchJsonUrl(String rawUrl) {
         if (rawUrl == null) return "";
@@ -401,19 +602,42 @@ public class CockpitBridge {
         return "";
     }
 
+    /** Ultra-safe 3-tier TBox protection rule: never touches TBox hardware daemons (LED, FOTA, ApkInstaller, microG, AutoKit, Car). */
     private boolean isProtectedPackage(String pkg, String labelLower, ApplicationInfo ai) {
         if (pkg == null || pkg.isEmpty()) return true;
         String p = pkg.toLowerCase(Locale.US);
         if (RAM_WHITELIST.contains(pkg)) return true;
-        if (p.startsWith("com.android.") || p.startsWith("android") || p.contains("systemui")
-                || p.contains("inputmethod") || p.contains("keyboard") || p.contains("webview")
-                || p.contains("google.android.gms") || p.contains("google.android.gsf")
-                || p.contains("bluetooth") || p.contains("telecom") || p.contains("phone")) return true;
-        if (ai != null && (ai.flags & ApplicationInfo.FLAG_PERSISTENT) != 0) return true;
-        if (labelLower != null && (labelLower.contains("autokit") || labelLower.equals("car")
-                || labelLower.equals("backcar") || labelLower.contains("music") || labelLower.contains("spotify")
-                || labelLower.contains("treel") || labelLower.contains("equalizer") || labelLower.contains("settings")
-                || labelLower.contains("bt phone"))) return true;
+        if (EXPLICIT_CLEANABLE_OVERRIDES.contains(p)) return false;
+
+        if (p.startsWith("com.android.") || p.startsWith("android")
+                || p.startsWith("com.allwinner.") || p.startsWith("com.softwinner.")
+                || p.startsWith("com.carlinkit.") || p.startsWith("cn.manstep.")
+                || p.startsWith("com.zjinnova.") || p.startsWith("net.easyconn.")
+                || p.startsWith("org.microg.") || p.startsWith("com.mgoogle.")
+                || p.contains("systemui") || p.contains("inputmethod") || p.contains("keyboard")
+                || p.contains("webview") || p.contains("google.android.gms") || p.contains("google.android.gsf")
+                || p.contains("bluetooth") || p.contains("telecom") || p.contains("phone")
+                || p.contains("quickstep") || p.contains("launcher") || p.contains("fota")
+                || p.contains("otaupdate") || p.contains("apkinstaller") || p.contains("packageinstaller")
+                || p.contains("carbit") || p.contains("easyconn") || p.contains("autokit")
+                || p.contains("phonemirror") || p.contains("microg") || p.contains("backcar")
+                || p.contains("equalizer") || p.contains("treel") || p.contains("smarttyre")) {
+            return true;
+        }
+        if (ai != null && (ai.flags & (ApplicationInfo.FLAG_PERSISTENT | ApplicationInfo.FLAG_SYSTEM)) != 0) {
+            return true;
+        }
+        if (labelLower != null) {
+            String lbl = labelLower.trim();
+            if (lbl.equals("led") || lbl.equals("car") || lbl.equals("backcar") || lbl.equals("files")
+                    || lbl.contains("autokit") || lbl.contains("fota") || lbl.contains("apkinstaller")
+                    || lbl.contains("apk installer") || lbl.contains("carbit") || lbl.contains("microg")
+                    || lbl.contains("quickstep") || lbl.contains("launcher") || lbl.contains("settings")
+                    || lbl.contains("music") || lbl.contains("spotify") || lbl.contains("treel")
+                    || lbl.contains("equalizer") || lbl.contains("bt phone") || lbl.contains("bluetooth")) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -440,9 +664,7 @@ public class CockpitBridge {
                 List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
                 if (procs != null) {
                     for (ActivityManager.RunningAppProcessInfo proc : procs) {
-                        if (proc.pkgList != null) {
-                            Collections.addAll(runningPkgs, proc.pkgList);
-                        }
+                        if (proc.pkgList != null) Collections.addAll(runningPkgs, proc.pkgList);
                     }
                 }
             }
@@ -467,27 +689,20 @@ public class CockpitBridge {
                     }
                 }
                 for (String rp : runningPkgs) {
-                    if (byPkg.containsKey(rp) && !lastUsed.containsKey(rp)) {
-                        lastUsed.put(rp, now);
-                    }
+                    if (byPkg.containsKey(rp) && !lastUsed.containsKey(rp)) lastUsed.put(rp, now);
                 }
                 List<Map.Entry<String, Long>> sorted = new ArrayList<>(lastUsed.entrySet());
                 Collections.sort(sorted, (a, b) -> Long.compare(b.getValue(), a.getValue()));
-                for (Map.Entry<String, Long> e : sorted) {
-                    result.add(byPkg.get(e.getKey()));
-                }
+                for (Map.Entry<String, Long> e : sorted) result.add(byPkg.get(e.getKey()));
                 return result;
             }
 
-            // Fallback when Usage Access is not yet enabled: filter out stopped / never-launched apps
             List<ResolveInfo> activeFallback = new ArrayList<>();
             for (ResolveInfo ri : byPkg.values()) {
                 ApplicationInfo ai = ri.activityInfo.applicationInfo;
                 boolean isRunning = runningPkgs.contains(ri.activityInfo.packageName);
                 boolean isStopped = ai != null && (ai.flags & ApplicationInfo.FLAG_STOPPED) != 0;
-                if (isRunning || !isStopped) {
-                    activeFallback.add(ri);
-                }
+                if (isRunning || !isStopped) activeFallback.add(ri);
             }
             Collections.sort(activeFallback, new ResolveInfo.DisplayNameComparator(pm));
             return activeFallback;
@@ -537,10 +752,7 @@ public class CockpitBridge {
                 return o.toString();
             }
             ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) {
-                o.put("freedMb", 0);
-                return o.toString();
-            }
+            if (am == null) { o.put("freedMb", 0); return o.toString(); }
             ActivityManager.MemoryInfo before = new ActivityManager.MemoryInfo();
             am.getMemoryInfo(before);
             am.killBackgroundProcesses(pkg);
@@ -558,9 +770,7 @@ public class CockpitBridge {
         try {
             ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
             if (am == null) {
-                o.put("freedMb", 0);
-                o.put("killedCount", 0);
-                o.put("liveOnly", false);
+                o.put("freedMb", 0); o.put("killedCount", 0); o.put("liveOnly", false);
                 return o.toString();
             }
             ActivityManager.MemoryInfo before = new ActivityManager.MemoryInfo();
@@ -647,11 +857,13 @@ public class CockpitBridge {
         try {
             return "v" + activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "v1.0.4";
+            return "v1.0.5";
         }
     }
 
     public void shutdown() {
+        stopWelcomeVoice();
+        tileExecutor.shutdownNow();
         if (configServer != null) configServer.stop();
         if (tts != null) {
             tts.stop();
