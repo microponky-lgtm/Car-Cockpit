@@ -1447,27 +1447,16 @@
     opacity: 0; transition: opacity 300ms var(--ease);
   }
   .car-hero-frame.lights-on .car-headlights { opacity: 1; }
-  [data-theme="light"] .car-hero-frame.lights-on .car-headlights .hl-beam,
-  [data-theme="light"] .car-hero-frame.lights-on .car-headlights .hl-spill { opacity: 0.28; }
-  .hl-core {
+  [data-theme="light"] .car-hero-frame.lights-on .car-headlights
+.hl-core {
     position: absolute; border-radius: 50%;
     background: radial-gradient(ellipse, rgba(255,250,234,0.95) 0%, rgba(255,224,158,0.45) 40%, transparent 72%);
   }
   .hl-core.left { left: 9.5%; top: 54.5%; width: 7.5%; height: 6.5%; }
   .hl-core.right { left: 36.8%; top: 51.4%; width: 9.2%; height: 7.2%; }
-  .hl-beam {
-    position: absolute; pointer-events: none;
-    background: linear-gradient(245deg, rgba(255,244,210,0.30) 0%, rgba(255,232,175,0.10) 48%, transparent 100%);
-  }
-  .hl-beam.left {
-    left: -16%; top: 52%; width: 32%; height: 30%;
-    clip-path: polygon(96% 14%, 100% 28%, 12% 100%, 0% 62%);
-  }
-  .hl-beam.right {
-    left: 2%; top: 50%; width: 42%; height: 36%;
-    clip-path: polygon(94% 12%, 100% 26%, 18% 100%, 0% 68%);
-  }
-  .hl-spill {
+
+
+.hl-spill {
     position: absolute; left: -6%; bottom: 4%; width: 48%; height: 15%;
     transform: rotate(7deg); border-radius: 50%;
     background: radial-gradient(ellipse at 65% 50%, rgba(255,238,192,0.22) 0%, rgba(255,226,162,0.08) 55%, transparent 80%);
@@ -1515,70 +1504,38 @@
     background: rgba(var(--accent-rgb), 0.14); color: var(--accent); border: 1px solid rgba(var(--accent-rgb), 0.35);
   }
 
-  /* v1.0.7: Pixel-exact Nexon EV Max Headlights (560x377 measured) */
-  .hl-core {
-    position: absolute; border-radius: 50%;
-    background: radial-gradient(ellipse, rgba(255,254,244,1) 0%, rgba(255,235,180,0.75) 36%, rgba(255,220,140,0.22) 66%, transparent 85%);
+  /* v1.0.8: Natural Feathered Headlight Spread (overflow visible, zero box clipping) */
+  .car-hero-layer, .car-hero-frame, .car-headlights { overflow: visible !important; }
+  .hl-spread-svg {
+    position: absolute; left: -28.5%; top: 0; width: 128.5%; height: 111%;
+    pointer-events: none; overflow: visible;
   }
-  .hl-core.left { left: 1.6%; top: 44.0%; width: 7.4%; height: 7.0%; }
-  .hl-core.right { left: 31.6%; top: 44.2%; width: 10.2%; height: 8.2%; }
-  .hl-fog {
-    position: absolute; left: 30.2%; top: 59.8%; width: 5.8%; height: 5.6%; border-radius: 50%;
-    background: radial-gradient(circle, rgba(255,248,225,0.92) 0%, rgba(255,224,158,0.38) 45%, transparent 78%);
-  }
-  .hl-beam {
-    position: absolute; pointer-events: none;
-    background: linear-gradient(245deg, rgba(255,246,214,0.46) 0%, rgba(255,232,175,0.18) 46%, transparent 100%);
-  }
-  .hl-beam.left {
-    left: -24%; top: 44%; width: 32%; height: 36%;
-    clip-path: polygon(96% 8%, 100% 24%, 8% 100%, 0% 56%);
-  }
-  .hl-beam.right {
-    left: -8%; top: 44%; width: 46%; height: 42%;
-    clip-path: polygon(94% 10%, 100% 24%, 14% 100%, 0% 62%);
-  }
-  .hl-spill {
-    position: absolute; left: -12%; bottom: 4%; width: 54%; height: 18%;
-    transform: rotate(7deg); border-radius: 50%;
-    background: radial-gradient(ellipse at 65% 50%, rgba(255,240,196,0.34) 0%, rgba(255,226,162,0.12) 55%, transparent 82%);
-  }
+  [data-theme="light"] .car-hero-frame.lights-on .car-headlights { opacity: 0.45; }
 
-  /* v1.0.7: Uniform Accent Across ALL Home Cards, RAM Pill & Controls */
-  .stat-card, .stat-card.alert {
-    border-color: var(--accent-border) !important;
-  }
+  /* v1.0.8: Uniform Accent Across ALL Home Cards, RAM Pill & Controls */
+  .stat-card, .stat-card.alert { border-color: var(--accent-border) !important; }
   .stat-card .stat-head svg, .stat-card.alert .stat-head svg,
-  #btnHomeRamBroom svg, .big-switch svg {
-    stroke: var(--accent) !important;
-  }
+  #btnHomeRamBroom svg, .big-switch svg { stroke: var(--accent) !important; }
   .stat-card.alert .stat-sub { color: var(--warn); }
 
-  /* v1.0.7: High-Contrast AutoKit Button in Daylight Mode */
+  /* v1.0.8: High-Contrast AutoKit Button in Daylight Mode */
   [data-theme="light"] .map-action-btn.primary {
-    background: #1b1d20 !important;
-    color: #f8f5ee !important;
-    border-color: #1b1d20 !important;
-    font-weight: 700;
+    background: #1b1d20 !important; color: #f8f5ee !important;
+    border-color: #1b1d20 !important; font-weight: 700;
   }
   [data-theme="light"] .map-action-btn.primary svg { stroke: var(--accent) !important; }
 
-  /* v1.0.7: Clearly Visible Frosted Glass Surface Mode */
-  [data-glass="on"] .glass,
-  [data-glass="on"] .sheet-box {
+  /* v1.0.8: Clearly Visible Frosted Glass Surface Mode */
+  [data-glass="on"] .glass, [data-glass="on"] .sheet-box {
     backdrop-filter: blur(16px) saturate(135%) !important;
     -webkit-backdrop-filter: blur(16px) saturate(135%) !important;
   }
-  [data-glass="on"][data-theme="dark"] .sheet-box {
-    background: rgba(16, 19, 25, 0.78) !important;
-  }
-  [data-glass="on"][data-theme="light"] .sheet-box {
-    background: rgba(246, 245, 240, 0.80) !important;
-  }
+  [data-glass="on"][data-theme="dark"] .sheet-box { background: rgba(16, 19, 25, 0.78) !important; }
+  [data-glass="on"][data-theme="light"] .sheet-box { background: rgba(246, 245, 240, 0.80) !important; }
   [data-glass="on"][data-theme="dark"] .sheet-head { background: rgba(16, 19, 25, 0.88) !important; }
   [data-glass="on"][data-theme="light"] .sheet-head { background: rgba(246, 245, 240, 0.90) !important; }
 
-  /* v1.0.7: TPMS Min/Max Stepper Controls */
+  /* v1.0.8: TPMS Min/Max Stepper Controls */
   .tpms-step-wrap { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 99px; background: var(--bg-card-2); border: 1px solid var(--border-hairline); font-size: 12px; font-weight: 600; }
   .tpms-step-btn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text-primary); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 </style>
@@ -1715,15 +1672,36 @@
                 <div class="car-shadow-core"></div>
                 <img class="car-3q-img" id="heroCarImg" src="img/nexon_3q.png" alt="2022 Tata Nexon EV Max Jet Edition">
                 <div class="car-headlights" aria-hidden="true">
-                  <div class="hl-spill"></div>
-                  <div class="hl-beam left"></div>
-                  <div class="hl-beam right"></div>
-                  <div class="hl-core left"></div>
-                  <div class="hl-core right"></div>
-                  <div class="hl-fog"></div>
-                  <svg class="hl-drl-svg" viewBox="0 0 560 377" preserveAspectRatio="none">
-                    <path d="M17 177 L26 184 L32 180" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.95"/>
-                    <path d="M152 188 L184 195 L226 173" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.96"/>
+                  <svg class="hl-spread-svg" viewBox="-160 0 720 420" preserveAspectRatio="xMidYMid meet">
+                    <defs>
+                      <radialGradient id="hlFanR" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#fff9e6" stop-opacity="0.44"/>
+                        <stop offset="28%" stop-color="#ffe7b0" stop-opacity="0.22"/>
+                        <stop offset="62%" stop-color="#ffdc96" stop-opacity="0.06"/>
+                        <stop offset="100%" stop-color="#ffdc96" stop-opacity="0"/>
+                      </radialGradient>
+                      <radialGradient id="hlFanL" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#fff9e6" stop-opacity="0.36"/>
+                        <stop offset="32%" stop-color="#ffe7b0" stop-opacity="0.16"/>
+                        <stop offset="68%" stop-color="#ffdc96" stop-opacity="0.04"/>
+                        <stop offset="100%" stop-color="#ffdc96" stop-opacity="0"/>
+                      </radialGradient>
+                      <radialGradient id="hlCore" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+                        <stop offset="35%" stop-color="#fff4d2" stop-opacity="0.65"/>
+                        <stop offset="72%" stop-color="#ffe09e" stop-opacity="0.16"/>
+                        <stop offset="100%" stop-color="#ffe09e" stop-opacity="0"/>
+                      </radialGradient>
+                    </defs>
+                    <!-- Soft natural feathered light spreads (zero sharp edges) -->
+                    <ellipse cx="70" cy="246" rx="185" ry="66" transform="rotate(-17 70 246)" fill="url(#hlFanR)"/>
+                    <ellipse cx="-32" cy="222" rx="125" ry="48" transform="rotate(-15 -32 222)" fill="url(#hlFanL)"/>
+                    <!-- Soft ground bounce wash -->
+                    <ellipse cx="30" cy="316" rx="170" ry="38" fill="url(#hlFanL)" opacity="0.72"/>
+                    <!-- Exact Nexon projector cores & fog lamp (560x377 pixel-mapped) -->
+                    <ellipse cx="195" cy="180" rx="34" ry="20" transform="rotate(-12 195 180)" fill="url(#hlCore)"/>
+                    <ellipse cx="24" cy="179" rx="22" ry="15" transform="rotate(-8 24 179)" fill="url(#hlCore)"/>
+                    <circle cx="182" cy="236" r="16" fill="url(#hlCore)" opacity="0.75"/>
                   </svg>
                 </div>
               </div>
@@ -2228,7 +2206,7 @@
 
     // On Android APK, use native MediaPlayer + AudioFocus (works on cold boot & never overlaps Android Auto music!)
     if (window.AndroidCockpit && window.AndroidCockpit.playWelcomeVoice) {
-      const played = window.AndroidCockpit.playWelcomeVoice(clipKey, !!isManual);
+      const played = window.AndroidCockpit.playWelcomeVoice(clipKey, !!isManual || !!window._allowColdBootVoice); window._allowColdBootVoice = false;
       setTimeout(finishOnce, played ? 2600 : 1200);
       return;
     }
@@ -2740,7 +2718,8 @@
   window._prefetchStatus = window._prefetchStatus || "Caches tiles on Wi-Fi";
   function openLauncherSettings(keepScroll) {
     const prevBody = sheetBox.querySelector(".sheet-body");
-    const savedScroll = (keepScroll && prevBody) ? prevBody.scrollTop : 0;
+    const isAlreadySettings = backdrop.classList.contains("open") && !!document.getElementById("inpCarName");
+    const savedScroll = ((keepScroll !== false) && isAlreadySettings && prevBody) ? prevBody.scrollTop : 0;
     sheetBox.innerHTML = `
       <div class="sheet-head">
         <span class="sheet-title">Launcher Settings</span>
@@ -2941,17 +2920,18 @@
     const newBody = sheetBox.querySelector(".sheet-body");
     if (newBody && savedScroll > 0) newBody.scrollTop = savedScroll;
     document.getElementById("closeSheetBtn").addEventListener("click", closeSheet);
+
     sheetBox.querySelectorAll("[data-acc]").forEach(b => b.addEventListener("click", () => {
-      prefs.accent = b.dataset.acc; savePrefs(); applyPrefs(); openLauncherSettings(true);
+      prefs.accent = b.dataset.acc; savePrefs(); applyPrefs(); openLauncherSettings();
     }));
     sheetBox.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => {
-      prefs.themeMode = b.dataset.themeSet; savePrefs(); applyPrefs(); drawOfflineRadar(); openLauncherSettings(true);
+      prefs.themeMode = b.dataset.themeSet; savePrefs(); applyPrefs(); drawOfflineRadar(); openLauncherSettings();
     }));
     sheetBox.querySelectorAll("[data-glass-set]").forEach(b => b.addEventListener("click", () => {
-      prefs.glass = b.dataset.glassSet; savePrefs(); applyPrefs(); openLauncherSettings(true);
+      prefs.glass = b.dataset.glassSet; savePrefs(); applyPrefs(); openLauncherSettings();
     }));
     sheetBox.querySelectorAll("[data-sz]").forEach(b => b.addEventListener("click", () => {
-      prefs.size = b.dataset.sz; savePrefs(); applyPrefs(); openLauncherSettings(true);
+      prefs.size = b.dataset.sz; savePrefs(); applyPrefs(); openLauncherSettings();
     }));
 
     document.getElementById("inpDriverName").addEventListener("input", (e) => {
@@ -2965,7 +2945,7 @@
     sheetBox.querySelectorAll("[data-voice]").forEach(b => b.addEventListener("click", () => {
       prefs.voiceProfile = b.dataset.voice;
       savePrefs();
-      openLauncherSettings(true);
+      openLauncherSettings();
       if (prefs.voiceProfile !== "off") speakGreeting(null);
     }));
     document.getElementById("btnTestVoice").addEventListener("click", () => {
@@ -3015,6 +2995,121 @@
     if (bMnI) bMnI.addEventListener("click", () => adjTpms("min", 1));
     if (bMxD) bMxD.addEventListener("click", () => adjTpms("max", -1));
     if (bMxI) bMxI.addEventListener("click", () => adjTpms("max", 1));
+    document.getElementById("inpUpdateRepo").addEventListener("input", (e) => {
+      prefs.updateRepo = e.target.value.trim() || "microponky-lgtm/Car-Cockpit";
+      savePrefs();
+    });
+    document.getElementById("btnCheckUpd").addEventListener("click", runUpdateAction);
+    const parseCoords = (val) => {
+      const pts = String(val || "").split(",").map(x => parseFloat(x.trim()));
+      return (pts.length === 2 && !Number.isNaN(pts[0]) && !Number.isNaN(pts[1])) ? pts : null;
+    };
+    document.getElementById("inpHomeCoords").addEventListener("change", (e) => {
+      const c = parseCoords(e.target.value);
+      if (c) { prefs.homeLat = c[0]; prefs.homeLng = c[1]; savePrefs(); showToast("Home location saved"); }
+    });
+    document.getElementById("inpWorkCoords").addEventListener("change", (e) => {
+      const c = parseCoords(e.target.value);
+      if (c) { prefs.workLat = c[0]; prefs.workLng = c[1]; savePrefs(); showToast("Work location saved"); }
+    });
+    const grabGps = (target) => {
+      if (!navigator.geolocation) { showToast("GPS unavailable in preview"); return; }
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5)), lng = Number(pos.coords.longitude.toFixed(5));
+        if (target === "home") { prefs.homeLat = lat; prefs.homeLng = lng; }
+        else { prefs.workLat = lat; prefs.workLng = lng; }
+        savePrefs(); showToast(`Saved current GPS as ${target === "home" ? "Home" : "Work"}`);
+        openLauncherSettings();
+      }, () => showToast("Allow Location permission to capture GPS"));
+    };
+    sheetBox.querySelectorAll("[data-hlmode]").forEach(b => b.addEventListener("click", () => {
+      prefs.headlightsMode = b.dataset.hlmode; savePrefs(); syncHeadlights(prefs.theme); openLauncherSettings();
+    }));
+    const pfBtn = document.getElementById("btnPrefetchMap");
+    if (pfBtn) pfBtn.addEventListener("click", () => {
+      if (window.AndroidCockpit && window.AndroidCockpit.prefetchOfflineTiles) {
+        window.AndroidCockpit.prefetchOfflineTiles(Number(prefs.homeLat || 28.4595), Number(prefs.homeLng || 77.0266), Number(prefs.workLat || 28.4949), Number(prefs.workLng || 77.0897));
+        showToast("Downloading offline Home ↔ Work map tiles...");
+      } else {
+        showToast("Offline tile download runs on Android APK");
+      }
+    });
+    sheetBox.querySelectorAll("[data-rammode]").forEach(b => b.addEventListener("click", () => {
+      prefs.ramCleanMode = b.dataset.rammode;
+      savePrefs();
+      showToast(prefs.ramCleanMode === "onetap" ? "RAM button set to 1-Tap Instant Clean" : "RAM button set to Interactive Live List");
+      openLauncherSettings();
+    }));
+    document.getElementById("btnPhoneSetup").addEventListener("click", () => {
+      const lbl = document.getElementById("phoneSetupUrl");
+      const wrap = document.getElementById("qrSetupWrap");
+      const box = document.getElementById("qrSvgBox");
+      const urlEl = document.getElementById("qrUrlText");
+      let url = "";
+      if (window.AndroidCockpit && window.AndroidCockpit.startPhoneSetup) {
+        url = window.AndroidCockpit.startPhoneSetup() || "";
+      } else {
+        url = "http://192.168.1.110:8765/?t=preview12345";
+      }
+      if (!url) {
+        if (lbl) lbl.textContent = "Connect Wi-Fi or Hotspot first";
+        showToast("Connect Wi-Fi or Phone Hotspot first");
+        return;
+      }
+      if (lbl) lbl.textContent = "Active for 5 min";
+      if (urlEl) urlEl.textContent = url;
+      if (box && typeof makeQrSvg === "function") box.innerHTML = makeQrSvg(url);
+      if (wrap) wrap.classList.add("show");
+      showToast("Scan QR code on your phone");
+    });
+    const copyBtn = document.getElementById("btnCopyPhoneUrl");
+    if (copyBtn) copyBtn.addEventListener("click", () => {
+      const u = (document.getElementById("qrUrlText") || {}).textContent || "";
+      if (!u) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(u).then(() => showToast("Setup link copied")).catch(() => showToast(u));
+      } else {
+        showToast(u);
+      }
+    });
+    document.getElementById("btnSetHomeGps").addEventListener("click", () => grabGps("home"));
+    document.getElementById("btnSetWorkGps").addEventListener("click", () => grabGps("work"));
+    document.getElementById("inpChargerUrl").addEventListener("input", (e) => { prefs.chargerUrl = e.target.value.trim(); savePrefs(); });
+    document.getElementById("inpRadarUrl").addEventListener("input", (e) => { prefs.radarUrl = e.target.value.trim(); savePrefs(); });
+    document.getElementById("btnScanTreel").addEventListener("click", () => {
+      const el = document.getElementById("treelScanStatus");
+      if (window.AndroidCockpit && window.AndroidCockpit.scanTreelSensors) {
+        window.AndroidCockpit.scanTreelSensors();
+        if (el) el.textContent = "Scanning passive Treel BLE advertisements (8s)...";
+      } else {
+        if (el) el.textContent = "Preview mode: On TBox APK, detected Treel MACs + live PSI list here for 1-tap wheel assignment.";
+        showToast("Passive Treel BLE scanner ready in Android APK");
+      }
+    });
+    sheetBox.querySelectorAll("[data-swap-wheel]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const w = btn.dataset.swapWheel;
+        if (!swapFirst) {
+          swapFirst = w;
+          openLauncherSettings();
+        } else if (swapFirst === w) {
+          swapFirst = null;
+          openLauncherSettings();
+        } else {
+          const a = swapFirst, b = w;
+          const tmp = prefs.treelMap[a];
+          prefs.treelMap[a] = prefs.treelMap[b];
+          prefs.treelMap[b] = tmp;
+          swapFirst = null;
+          savePrefs();
+          if (window.AndroidCockpit && window.AndroidCockpit.saveTreelMap) {
+            window.AndroidCockpit.saveTreelMap(JSON.stringify(prefs.treelMap));
+          }
+          showToast(`Swapped ${a.toUpperCase()} ↔ ${b.toUpperCase()}`);
+          openLauncherSettings();
+        }
+      });
+    });
     document.getElementById("btnGrantMedia").addEventListener("click", () => { if (window.AndroidCockpit && window.AndroidCockpit.openNotificationSettings) window.AndroidCockpit.openNotificationSettings(); else showToast("Opens Android Notification Access"); });
     document.getElementById("btnOpenTreelApp").addEventListener("click", () => {
       if (window.AndroidCockpit && window.AndroidCockpit.launchApp) window.AndroidCockpit.launchApp("com.treel.care");
@@ -4047,7 +4142,7 @@
     const order = ["auto", "dark", "light"];
     const next = order[(order.indexOf(prefs.themeMode || "auto") + 1) % order.length];
     prefs.themeMode = next;
-    savePrefs(); applyPrefs(); drawOfflineRadar();
+    savePrefs(); applyPrefs(); drawOfflineRadar(); if (backdrop.classList.contains("open") && document.getElementById("inpCarName")) openLauncherSettings(true);
     showToast(next === "auto" ? `Theme: Auto (${prefs.theme === "light" ? "Day" : "Night"})` : next === "dark" ? "Theme: Night Obsidian" : "Theme: Daylight Anti-Glare");
   });
   const btnHl = document.getElementById("btnHeadlights");
@@ -4059,11 +4154,17 @@
     showToast(curOn ? "Headlights Off" : "Headlights On");
   });
   const btnEditRadar = document.getElementById("btnEditRadarUrl");
-  if (btnEditRadar) btnEditRadar.addEventListener("click", () => openLauncherSettings());
+  if (btnEditRadar) btnEditRadar.addEventListener("click", (e) => { e.stopPropagation(); openLauncherSettings(false); setTimeout(() => { const el = document.getElementById("inpRadarUrl"); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120); });
 
   /* ---------------- INIT ---------------- */
   applyPrefs();
-  if (prefs.welcomeOn) runWelcomeAnimation(!!window.AndroidCockpit); else cancelWelcome();
+  if (prefs.welcomeOn) {
+    const extMusic = !!(window.AndroidCockpit && window.AndroidCockpit.isExternalMusicPlaying && window.AndroidCockpit.isExternalMusicPlaying());
+    window._allowColdBootVoice = !extMusic;
+    runWelcomeAnimation(!!window.AndroidCockpit && !extMusic);
+  } else {
+    cancelWelcome();
+  }
 })();
 </script>
 </body>

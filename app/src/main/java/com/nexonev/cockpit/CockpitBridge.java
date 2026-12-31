@@ -158,6 +158,14 @@ public class CockpitBridge {
     }
 
     @JavascriptInterface
+    public boolean isExternalMusicPlaying() {
+        try {
+            AudioManager am = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+            return am != null && am.isMusicActive();
+        } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
     public boolean isLowRamDevice() {
         try {
             ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
@@ -857,7 +865,7 @@ public class CockpitBridge {
         try {
             return "v" + activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "v1.0.7";
+            return "v1.0.8";
         }
     }
 
