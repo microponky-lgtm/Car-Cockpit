@@ -29,7 +29,13 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.FileReader;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.util.Enumeration;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.URL;
@@ -57,6 +63,7 @@ public class CompanionRelayService extends Service {
     private static volatile CompanionRelayService activeInstance;
     public static volatile String liveStatus = "Idle · Waiting for Car Bluetooth";
     public static volatile String liveTboxPill = "Standby";
+    public static volatile String liveNetDiag = "No scan yet";
     public static volatile String liveSongPill = "No audio";
     public static volatile String liveTreelPill = "0/5 tyres";
     public static volatile String liveCloudPill = "Standby";
@@ -116,6 +123,17 @@ public class CompanionRelayService extends Service {
         }
     }
 
+    public static void assignTreelSlot(String mac, String targetSlot) {
+        CompanionRelayService svc = activeInstance;
+        if (svc != null && svc.treelScanner != null) {
+            svc.treelScanner.assignSlot(mac, targetSlot);
+            liveTreelSnapshot = svc.treelScanner.buildSnapshot();
+            if (svc.sched != null && !svc.sched.isShutdown()) {
+                svc.sched.execute(svc::pushSyncCycle);
+            }
+        }
+    }
+
     public static void notifyConfigChanged() {
         CompanionRelayService svc = activeInstance;
         if (svc != null && svc.sched != null && !svc.sched.isShutdown()) {
@@ -132,7 +150,7 @@ public class CompanionRelayService extends Service {
         activeInstance = this;
         isRunning = true;
         cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-        treelScanner = new PhoneTreelScanner();
+        treelScanner = new PhoneTreelScanner(this);
         ensureChannel();
         startForegroundSafe(buildNotif("Connecting to Car Cockpit..."));
         registerDualNetworks();
@@ -164,7 +182,7 @@ public class CompanionRelayService extends Service {
                     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .build();
-            cm.requestNetwork(wifiReq, wifiCallback);
+            cm.registerNetworkCallback(wifiReq, wifiCallback);
         } catch (Exception ignored) {}
         try {
             NetworkRequest cellReq = new NetworkRequest.Builder()
@@ -173,6 +191,25 @@ public class CompanionRelayService extends Service {
                     .build();
             cm.requestNetwork(cellReq, cellCallback);
         } catch (Exception ignored) {}
+    }
+
+    /** Finds ALL active Wi-Fi networks (including Android 14/15 restricted/P2P AutoKit 5 GHz links). */
+    private List<Network> getAllWifiNetworks() {
+        List<Network> out = new ArrayList<>();
+        if (wifiNet != null) out.add(wifiNet);
+        if (cm != null) {
+            try {
+                for (Network n : cm.getAllNetworks()) {
+                    if (n == null || out.contains(n)) continue;
+                    NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+                    if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                            || caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI_AWARE))) {
+                        out.add(n);
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        return out;
     }
 
     private void tick() {
@@ -515,20 +552,16 @@ public class CompanionRelayService extends Service {
         liveTreelPill = tCount + "/5 tyres";
 
         Network wNet = wifiNet;
-        if (wNet == null) {
-            liveStatus = "Waiting for Car Wi-Fi / AutoKit...";
-            liveTboxPill = "Waiting Wi-Fi";
-            return;
-        }
-        if (discoveredTboxIp.isEmpty()) discoveredTboxIp = discoverTboxGateway(wNet);
+        if (discoveredTboxIp.isEmpty()) discoveredTboxIp = discoverTboxUniversal(wNet);
         if (discoveredTboxIp.isEmpty()) {
-            liveStatus = "Car Wi-Fi connected · Looking for Car Cockpit :8765";
+            liveStatus = "Searching for Car Cockpit (Hotspot / AutoKit Wi-Fi)...";
             liveTboxPill = "Searching...";
             return;
         }
 
         try {
             JSONObject payload = new JSONObject();
+            payload.put("phoneEpochMs", System.currentTimeMillis());
             JSONObject media = PhoneMediaService.getLatestMediaSnapshot();
             if (media != null) {
                 payload.put("media", media);
@@ -547,7 +580,14 @@ public class CompanionRelayService extends Service {
             JSONObject cfg = buildRemoteConfigIfNeeded();
             if (cfg != null) payload.put("config", cfg);
 
-            String resp = httpPostOverNetwork(wNet, "http://" + discoveredTboxIp + ":8765/sync", payload.toString());
+            String syncUrl = "http://" + discoveredTboxIp + ":8765/sync";
+            String bodyStr = payload.toString();
+            String resp = null;
+            for (Network wn : getAllWifiNetworks()) {
+                resp = httpPostOverNetwork(wn, syncUrl, bodyStr);
+                if (resp != null) break;
+            }
+            if (resp == null) resp = httpPostOverNetwork(null, syncUrl, bodyStr);
             if (resp != null && resp.startsWith("{")) {
                 if (cfg != null) {
                     SharedPreferences sp = getSharedPreferences("companion_prefs", Context.MODE_PRIVATE);
@@ -568,26 +608,108 @@ public class CompanionRelayService extends Service {
         }
     }
 
-    private String discoverTboxGateway(Network wNet) {
+    /** Universal 5ms TBox discovery: works on BOTH OPPO Mobile Hotspot (ap0/swlan0) AND AutoKit Wi-Fi (wlan0). */
+    private String discoverTboxUniversal(Network wNet) {
+        List<Network> wifiNets = getAllWifiNetworks();
+        StringBuilder diag = new StringBuilder();
+        diag.append("Wi-Fi nets: ").append(wifiNets.size());
+
+        // 0. Optional Manual TBox IP Override (set in Companion Diagnostics if needed)
+        SharedPreferences sp = getSharedPreferences("companion_prefs", Context.MODE_PRIVATE);
+        String manualIp = sp.getString("manual_tbox_ip", "").trim();
+        if (!manualIp.isEmpty()) {
+            diag.append(" | Manual: ").append(manualIp);
+            String pingUrl = "http://" + manualIp + ":8765/ping";
+            for (Network wn : wifiNets) {
+                String p = httpGetOverNetwork(wn, pingUrl, 900);
+                if (p != null && p.contains("CarCockpit")) { liveNetDiag = diag + " ✓"; return manualIp; }
+            }
+            String p = httpGetOverNetwork(null, pingUrl, 900);
+            if (p != null && p.contains("CarCockpit")) { liveNetDiag = diag + " ✓"; return manualIp; }
+        }
+
+        // 1. Fast UDP Broadcast on port 8766 bound directly to each Wi-Fi Network (+ default fallback)
+        String udpFound = discoverViaUdpBroadcast(wifiNets);
+        if (!udpFound.isEmpty()) { liveNetDiag = diag + " | UDP ✓ " + udpFound; return udpFound; }
+        diag.append(" | UDP: no reply");
+
+        // 2. Gather candidate IPs: Hotspot ARP clients (/proc/net/arp) + Wi-Fi gateways + standard TBox IPs
         List<String> candidates = new ArrayList<>();
-        try {
-            LinkProperties lp = cm.getLinkProperties(wNet);
-            if (lp != null) {
-                for (RouteInfo ri : lp.getRoutes()) {
-                    InetAddress gw = ri.getGateway();
-                    if (gw instanceof Inet4Address && !gw.isAnyLocalAddress() && gw.isSiteLocalAddress()) {
-                        String ip = gw.getHostAddress();
-                        if (ip != null && !candidates.contains(ip)) candidates.add(ip);
-                    }
+        try (BufferedReader br = new BufferedReader(new FileReader("/proc/net/arp"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String[] cols = line.trim().split("\s+");
+                if (cols.length >= 4 && cols[0].matches("\\d+\\.\\d+\\.\\d+\\.\\d+") && !"0x0".equals(cols[2])) {
+                    if (!candidates.contains(cols[0])) candidates.add(cols[0]);
                 }
             }
         } catch (Exception ignored) {}
+
+        for (Network wn : wifiNets) {
+            try {
+                LinkProperties lp = cm.getLinkProperties(wn);
+                if (lp != null) {
+                    for (RouteInfo ri : lp.getRoutes()) {
+                        InetAddress gw = ri.getGateway();
+                        if (gw instanceof Inet4Address && !gw.isAnyLocalAddress() && gw.isSiteLocalAddress()) {
+                            String ip = gw.getHostAddress();
+                            if (ip != null && !candidates.contains(ip)) candidates.add(ip);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
         for (String fallback : new String[]{"192.168.50.1", "192.168.43.1", "192.168.49.1", "192.168.1.1"}) {
             if (!candidates.contains(fallback)) candidates.add(fallback);
         }
         for (String ip : candidates) {
-            String ping = httpGetOverNetwork(wNet, "http://" + ip + ":8765/ping", 1200);
+            String pingUrl = "http://" + ip + ":8765/ping";
+            String ping = null;
+            for (Network wn : wifiNets) {
+                ping = httpGetOverNetwork(wn, pingUrl, 900);
+                if (ping != null && ping.contains("CarCockpit")) return ip;
+            }
+            ping = httpGetOverNetwork(null, pingUrl, 900);
             if (ping != null && ping.contains("CarCockpit")) return ip;
+        }
+        liveNetDiag = diag + " | Tried " + candidates.size() + " IPs";
+        return "";
+    }
+
+    private String discoverViaUdpBroadcast(List<Network> wifiNets) {
+        List<Network> targets = new ArrayList<>(wifiNets);
+        targets.add(null); // default route fallback for hotspot interfaces
+        byte[] ping = "CARCOCKPIT_PING".getBytes(StandardCharsets.UTF_8);
+        List<InetAddress> bcasts = new ArrayList<>();
+        try { bcasts.add(InetAddress.getByName("255.255.255.255")); } catch (Exception ignored) {}
+        try {
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                NetworkInterface ni = ifaces.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    InetAddress bc = ia.getBroadcast();
+                    if (bc != null && !bcasts.contains(bc)) bcasts.add(bc);
+                }
+            }
+        } catch (Exception ignored) {}
+
+        for (Network wn : targets) {
+            try (DatagramSocket ds = new DatagramSocket()) {
+                ds.setBroadcast(true);
+                ds.setSoTimeout(600);
+                if (wn != null) wn.bindSocket(ds);
+                for (InetAddress target : bcasts) {
+                    try { ds.send(new DatagramPacket(ping, ping.length, target, 8766)); } catch (Exception ignored) {}
+                }
+                byte[] buf = new byte[128];
+                DatagramPacket reply = new DatagramPacket(buf, buf.length);
+                ds.receive(reply);
+                String msg = new String(reply.getData(), reply.getOffset(), reply.getLength(), StandardCharsets.UTF_8).trim();
+                if (msg.startsWith("CARCOCKPIT_OK") && reply.getAddress() != null) {
+                    return reply.getAddress().getHostAddress();
+                }
+            } catch (Exception ignored) {}
         }
         return "";
     }

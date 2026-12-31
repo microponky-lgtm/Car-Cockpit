@@ -374,6 +374,45 @@ public class CockpitBridge {
         } catch (Exception ignored) {}
     }
 
+    /** Async HTTP Date clock sync (never blocks WebView JavaBridge when TBox is offline). */
+    @JavascriptInterface
+    public void fetchNetworkEpochMs() {
+        tileExecutor.execute(() -> {
+            long epochMs = 0L;
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL("https://connectivitycheck.gstatic.com/generate_204").openConnection();
+                conn.setRequestMethod("HEAD");
+                conn.setConnectTimeout(2500);
+                conn.setReadTimeout(2500);
+                conn.setUseCaches(false);
+                conn.connect();
+                long d = conn.getDate();
+                if (d > 1700000000000L) epochMs = d;
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            if (epochMs > 1700000000000L) {
+                final long ts = epochMs;
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed() && webView != null) {
+                        webView.evaluateJavascript("window.onRelayClock && window.onRelayClock(" + ts + ");", null);
+                    }
+                });
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void openDateTimeSettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_DATE_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
     @JavascriptInterface
     public void openBluetoothSettings() {
         try {

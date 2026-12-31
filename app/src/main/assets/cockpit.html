@@ -5,8 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Nexon EV Max · Jet Edition Cockpit</title>
 <meta name="description" content="Lightweight zero-OBD automotive head-unit cockpit for 2022 Tata Nexon EV Max Jet Edition with frosted glass UI, custom accent & car studio, welcome animation + chime, 1-tap RAM broom cleaner, edge-feathered Gurugram map, 5-tyre Treel TPMS, and color-coded Home Chargers + EV Radar chargers.">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  /* v1.0.15 Pre-Paint Zero-Flash Welcome Gate & Visibility CPU Pause */
+  #welcomeOverlay { display: none !important; }
+  html.boot-welcome #welcomeOverlay.active { display: flex !important; }
+  html.page-hidden .music-viz i, html.page-hidden * { animation-play-state: paused !important; }
+</style>
+<script>
+(function(){
+  var q = window.location.search || "";
+  var play = q.indexOf("welcome=0") === -1 && (q.indexOf("welcome=1") !== -1 || !window.AndroidCockpit);
+  window.__BOOT_WELCOME__ = play;
+  if (play) document.documentElement.className += " boot-welcome";
+})();
+</script>
 <style>
   :root {
     /* Unified Warm Obsidian Neutral Ramp */
@@ -1637,7 +1649,7 @@
 
 </head>
 <body>
-  <div class="welcome-overlay active" id="welcomeOverlay" aria-label="Welcome Sequence" style="background:#000000;">
+  <div class="welcome-overlay" id="welcomeOverlay" aria-label="Welcome Sequence" style="background:#000000;">
     <div class="wel-bg"></div>
     <div class="wel-stage">
       <div class="wel-tata">
@@ -2291,8 +2303,51 @@
     } catch (_) {}
   }
 
+  window._clockOffsetMs = 0;
+  window._clockAnchorTrueMs = 0;
+  window._clockAnchorPerfMs = 0;
+  try {
+    const saved = JSON.parse(localStorage.getItem("cc_clock_sync_v14") || "null");
+    if (saved && Number.isFinite(saved.offsetMs) && Number.isFinite(saved.lastTboxMs)) {
+      const deltaTbox = Date.now() - saved.lastTboxMs;
+      // Boot sanity guard: only trust cached offset if TBox clock moved forward cleanly (0..72h)
+      if (deltaTbox >= 0 && deltaTbox <= 259200000) {
+        window._clockOffsetMs = saved.offsetMs;
+      } else {
+        localStorage.removeItem("cc_clock_sync_v14");
+      }
+    }
+  } catch (_) {}
+  function getSyncedNow() {
+    if (window._clockAnchorTrueMs > 0) {
+      return new Date(window._clockAnchorTrueMs + (performance.now() - window._clockAnchorPerfMs));
+    }
+    return new Date(Date.now() + (window._clockOffsetMs || 0));
+  }
+  window.onRelayClock = (epochMs) => {
+    const ms = Number(epochMs);
+    if (!Number.isFinite(ms) || ms < 1700000000000) return;
+    const prevTrue = getSyncedNow().getTime();
+    window._clockAnchorTrueMs = ms;
+    window._clockAnchorPerfMs = performance.now();
+    window._clockOffsetMs = ms - Date.now();
+    try {
+      localStorage.setItem("cc_clock_sync_v14", JSON.stringify({ offsetMs: Math.round(window._clockOffsetMs), lastTboxMs: Date.now() }));
+    } catch (_) {}
+    if (Math.abs(ms - prevTrue) > 30000) {
+      if (typeof updateClock === "function") updateClock();
+      if (typeof applyPrefs === "function") applyPrefs();
+    }
+  };
+  setTimeout(() => {
+    try {
+      if (window.AndroidCockpit && typeof window.AndroidCockpit.fetchNetworkEpochMs === "function") {
+        window.AndroidCockpit.fetchNetworkEpochMs();
+      }
+    } catch (_) {}
+  }, 1800);
   function getTimeGreeting() {
-    const h = new Date().getHours();
+    const h = getSyncedNow().getHours();
     if (h >= 5 && h < 12) return "Good morning";
     if (h >= 12 && h < 17) return "Good afternoon";
     if (h >= 17 && h < 22) return "Good evening";
@@ -2330,7 +2385,7 @@
     const nm = (prefs.driverName || "").trim().toLowerCase();
     let clipKey = (nm === "himanshu") ? `${baseVoice}_himanshu` : `${baseVoice}_generic`;
     if (prefs.spokenWishes === "on") {
-      const hr = new Date().getHours();
+      const hr = getSyncedNow().getHours();
       const tod = (hr >= 5 && hr < 12) ? "morning" : (hr >= 12 && hr < 17) ? "afternoon" : "evening";
       const todVoice = (baseVoice === "jarvis" || baseVoice === "rohan") ? "jarvis" : "clara";
       clipKey = `${todVoice}_${tod}`;
@@ -2403,6 +2458,7 @@
     heroImg.classList.add("car-docking-hidden");
 
     // Beat 1: Pure #000000 screen + Silver Tata Logo
+    document.documentElement.classList.add("boot-welcome");
     ov.className = "welcome-overlay active";
     void ov.offsetWidth;
     ov.classList.add("phase-logo");
@@ -2605,7 +2661,7 @@
 
   /* ---------------- CLOCK & DATE ---------------- */
   function updateClock() {
-    const now = new Date();
+    const now = getSyncedNow();
     const h = now.getHours();
     const m = String(now.getMinutes()).padStart(2, "0");
     const ampm = h >= 12 ? "PM" : "AM";
@@ -2711,7 +2767,8 @@
     return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
   }
 
-  if (typeof L !== "undefined") {
+  function initHomeMapWhenReady() {
+    if (map || typeof L === "undefined") return;
     map = L.map("homeMap", { zoomControl: false, attributionControl: false, preferCanvas: true, fadeAnimation: false, zoomAnimation: false, markerZoomAnimation: false, updateWhenIdle: false, updateWhenZooming: true }).setView([curLat, curLng], 15); map.on("dragstart", () => { manualPanUntil = Date.now() + 15000; }); window.addEventListener("resize", () => { if (map) map.invalidateSize(); });
     const blueIcon = L.divIcon({
       className: "",
@@ -2777,7 +2834,21 @@
         }, () => {}, { enableHighAccuracy: true, maximumAge: 4000, timeout: 10000 });
       } catch (_) {}
     }
+    if (typeof applyMapTiles === "function") applyMapTiles();
   }
+  function loadLeafletDeferred() {
+    if (typeof L !== "undefined") { initHomeMapWhenReady(); return; }
+    var css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    document.head.appendChild(css);
+    var js = document.createElement("script");
+    js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    js.async = true;
+    js.onload = function () { initHomeMapWhenReady(); };
+    document.head.appendChild(js);
+  }
+  setTimeout(loadLeafletDeferred, 220);
 
   function panToLoc(key) {
     if (key === "nth") {
@@ -2814,7 +2885,7 @@
     { title: "Midnight Drive", artist: "Synthwave", duration: 194, pos: 45 }
   ];
   if (window.AndroidCockpit) {
-    TRACKS[0] = { title: "Ready for Media", artist: "Phone Companion standby", duration: 0, pos: 0 };
+    TRACKS[0] = { title: "Ready for Media", artist: "Companion standby", duration: 0, pos: 0 };
   }
   let trackIdx = 0, isPlaying = !window.AndroidCockpit, eqProfile = "Harman";
 
@@ -2939,6 +3010,7 @@
           <button class="set-chip ${prefs.vizOn ? "active" : ""}" id="btnToggleViz">Music Visualizer: ${prefs.vizOn ? "On" : "Off"}</button>
           <button class="set-chip ${!prefs.clock24h ? "active" : ""}" data-clk="12">12h Clock</button>
           <button class="set-chip ${prefs.clock24h ? "active" : ""}" data-clk="24">24h Clock</button>
+          <button class="set-chip" id="btnTboxClock">TBox System Clock</button>
           <span class="tpms-step-wrap tabular">Min PSI
             <button class="tpms-step-btn" id="btnTpmsMinDec" type="button">−</button>
             <span id="tpmsMinVal">${prefs.tpmsMinPsi || prefs.tpmsWarnPsi || 32}</span>
@@ -3132,6 +3204,9 @@
     sheetBox.querySelectorAll("[data-clk]").forEach(b => b.addEventListener("click", () => {
       prefs.clock24h = b.dataset.clk === "24"; savePrefs(); applyPrefs(); openLauncherSettings();
     }));
+    document.getElementById("btnTboxClock")?.addEventListener("click", () => {
+      if (window.AndroidCockpit && window.AndroidCockpit.openDateTimeSettings) window.AndroidCockpit.openDateTimeSettings();
+    });
     const adjTpms = (which, delta) => {
       if (which === "min") {
         prefs.tpmsMinPsi = Math.max(20, Math.min((prefs.tpmsMaxPsi || 38) - 1, (prefs.tpmsMinPsi || 32) + delta));
@@ -3784,8 +3859,12 @@
 
   /* ---------------- NATIVE ANDROID TBOX BRIDGE ---------------- */
   if (window.AndroidCockpit) {
-    try {
-      const rawApps = JSON.parse(window.AndroidCockpit.getInstalledApps() || "[]");
+    let _nativeAppsLoaded = false;
+    window._ensureNativeAppsLoaded = () => {
+      if (_nativeAppsLoaded) return;
+      _nativeAppsLoaded = true;
+      try {
+        const rawApps = JSON.parse(window.AndroidCockpit.getInstalledApps() || "[]");
       if (Array.isArray(rawApps) && rawApps.length > 0) {
         const grid = document.getElementById("appsGrid");
         const allBtn = document.querySelector('[data-filter="all"]');
@@ -3814,7 +3893,11 @@
         });
         renderNativeApps("all");
       }
-    } catch (_) {}
+      } catch (_) {}
+    };
+    document.querySelector('[data-tab="apps"]')?.addEventListener("click", () => {
+      requestAnimationFrame(() => window._ensureNativeAppsLoaded && window._ensureNativeAppsLoaded());
+    });
 
     document.getElementById("btnStockHome").addEventListener("click", () => window.AndroidCockpit.openStockHome());
     document.getElementById("btnAutoKit").addEventListener("click", () => window.AndroidCockpit.launchAutoKit());
@@ -3834,7 +3917,7 @@
     setInterval(() => { if (!document.hidden && !document.body.classList.contains("stealth-open")) syncNativeRam(); }, 15000);
     const nativeTrim = () => {
       try {
-        const res = JSON.parse(window.AndroidCockpit.trimBackgroundRam() || "{}");
+        const res = JSON.parse(window.AndroidCockpit.cleanLiveBackgroundApps() || "{}");
         syncNativeRam();
         if (res.freedMb !== undefined) { const sub = document.getElementById("ramSub"); if (sub) sub.textContent = `Cleaned ${res.killedCount || 0} apps · ${res.freedMb} MB freed`; showToast(`Cleaned ${res.killedCount || 0} apps · ${res.freedMb} MB freed`); }
       } catch (_) {}
@@ -4674,13 +4757,26 @@
   const btnEditRadar = document.getElementById("btnEditRadarUrl");
   if (btnEditRadar) btnEditRadar.addEventListener("click", (e) => { e.stopPropagation(); openLauncherSettings(false); setTimeout(() => { const el = document.getElementById("inpRadarUrl"); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120); });
 
+  window.__setCockpitVisible = (vis) => {
+    document.documentElement.classList.toggle("page-hidden", !vis);
+  };
+  window.onReturnHome = () => {
+    document.documentElement.classList.remove("boot-welcome");
+    cancelWelcome();
+    if (typeof closeSheet === "function") closeSheet();
+    if (typeof tpmsOpen !== "undefined" && tpmsOpen && typeof toggleTpms === "function") toggleTpms(false);
+    if (typeof switchTab === "function") switchTab("home");
+    if (map) setTimeout(() => map.invalidateSize(), 120);
+  };
+
   /* ---------------- INIT ---------------- */
   applyPrefs();
-  if (prefs.welcomeOn) {
+  if (prefs.welcomeOn && window.__BOOT_WELCOME__) {
     const extMusic = !!(window.AndroidCockpit && window.AndroidCockpit.isExternalMusicPlaying && window.AndroidCockpit.isExternalMusicPlaying());
     window._allowColdBootVoice = !extMusic;
     runWelcomeAnimation(!!window.AndroidCockpit && !extMusic);
   } else {
+    document.documentElement.classList.remove("boot-welcome");
     cancelWelcome();
   }
 

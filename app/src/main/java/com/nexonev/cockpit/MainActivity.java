@@ -21,6 +21,7 @@ import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -57,6 +58,8 @@ public class MainActivity extends Activity {
     private CockpitBridge bridge;
     private TreelBleScanner treelScanner;
     private File tileCacheRoot;
+    private File vendorCacheRoot;
+    private boolean keepAliveStarted = false;
     private ValueCallback<Uri[]> fileUploadCallback;
     private static final int FILE_CHOOSER_REQ = 404;
 
@@ -94,6 +97,8 @@ public class MainActivity extends Activity {
 
         tileCacheRoot = new File(getFilesDir(), "map_tiles");
         if (!tileCacheRoot.exists()) tileCacheRoot.mkdirs();
+        vendorCacheRoot = new File(getFilesDir(), "vendor_cache");
+        if (!vendorCacheRoot.exists()) vendorCacheRoot.mkdirs();
         new Thread(this::trimTileCacheIfNeeded).start();
 
         rootLayout = new FrameLayout(this);
@@ -105,7 +110,7 @@ public class MainActivity extends Activity {
         WebSettings ws = mainWebView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+        ws.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setGeolocationEnabled(true);
         ws.setAllowFileAccess(false);
@@ -113,7 +118,7 @@ public class MainActivity extends Activity {
         ws.setAllowFileAccessFromFileURLs(false);
         ws.setAllowUniversalAccessFromFileURLs(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            ws.setOffscreenPreRaster(true);
+            ws.setOffscreenPreRaster(false);
         }
 
         mainWebView.setWebChromeClient(new WebChromeClient() {
@@ -142,9 +147,41 @@ public class MainActivity extends Activity {
         });
         mainWebView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (!keepAliveStarted) {
+                    keepAliveStarted = true;
+                    mediaPollHandler.postDelayed(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            LauncherKeepAliveService.start(MainActivity.this);
+                        }
+                    }, 1500);
+                }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view == mainWebView) {
+                    try {
+                        if (rootLayout != null) rootLayout.removeView(mainWebView);
+                        mainWebView.destroy();
+                    } catch (Exception ignored) {}
+                    mainWebView = null;
+                    recreate();
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (request != null && request.getUrl() != null) {
                     String url = request.getUrl().toString();
+                    if (url.startsWith("https://unpkg.com/leaflet@1.9.4/dist/leaflet.")) {
+                        String fname = url.endsWith(".css") ? "leaflet.css" : "leaflet.js";
+                        String mime = url.endsWith(".css") ? "text/css" : "application/javascript";
+                        return serveOrCacheVendorAsset(url, fname, mime);
+                    }
                     Matcher m = ARCGIS_TILE_PATTERN.matcher(url);
                     if (m.find()) {
                         return serveOrCacheMapTile(url, m.group(1), m.group(2), m.group(3), m.group(4));
@@ -170,7 +207,8 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(rootLayout);
-        mainWebView.loadUrl("file:///android_asset/cockpit.html");
+        boolean showWelcome = BootWelcomeGate.consumeWelcomeForThisBoot(this);
+        mainWebView.loadUrl("file:///android_asset/cockpit.html?welcome=" + (showWelcome ? "1" : "0"));
 
         requestRuntimePermissions();
         MediaBridgeService.attachWebView(mainWebView);
@@ -200,6 +238,38 @@ public class MainActivity extends Activity {
                 treelScanner.start();
             }
         }, 350);
+    }
+
+    /** Cache-first local flash cache for Leaflet JS/CSS (< 5ms offline load after first visit). */
+    private WebResourceResponse serveOrCacheVendorAsset(String urlStr, String fileName, String mimeType) {
+        File f = new File(vendorCacheRoot, fileName);
+        try {
+            if (f.exists() && f.length() > 1000) {
+                return new WebResourceResponse(mimeType, "UTF-8", new FileInputStream(f));
+            }
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setConnectTimeout(3000);
+                conn.setReadTimeout(4000);
+                conn.setRequestProperty("User-Agent", "CarCockpit/1.0.15 (Android)");
+                if (conn.getResponseCode() == 200) {
+                    File tmp = new File(vendorCacheRoot, fileName + ".tmp");
+                    try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                        byte[] buf = new byte[8192];
+                        int r;
+                        while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
+                    }
+                    if (tmp.length() > 1000 && tmp.renameTo(f)) {
+                        return new WebResourceResponse(mimeType, "UTF-8", new FileInputStream(f));
+                    }
+                    tmp.delete();
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        } catch (Exception ignored) {}
+        return new WebResourceResponse(mimeType, "UTF-8", new ByteArrayInputStream(new byte[0]));
     }
 
     /** Cache-first persistent ArcGIS map tile server (works 100% offline once visited or prefetched). */
@@ -417,9 +487,30 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (mainWebView != null) {
+            mainWebView.onResume();
+            mainWebView.evaluateJavascript("window.onReturnHome && window.onReturnHome();", null);
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_CRITICAL && mainWebView != null) {
+            try { mainWebView.clearCache(false); } catch (Exception ignored) {}
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
-        if (mainWebView != null) mainWebView.onResume();
+        if (mainWebView != null) {
+            mainWebView.onResume();
+            mainWebView.evaluateJavascript("window.__setCockpitVisible && window.__setCockpitVisible(true);", null);
+        }
         if (overlayWebView != null) overlayWebView.onResume();
         if (treelScanner != null) treelScanner.start();
         MediaBridgeService.forcePoll();
@@ -438,7 +529,10 @@ public class MainActivity extends Activity {
     protected void onPause() {
         mediaPollHandler.removeCallbacks(mediaPollRunnable);
         if (overlayWebView != null) overlayWebView.onPause();
-        if (mainWebView != null) mainWebView.onPause();
+        if (mainWebView != null) {
+            mainWebView.evaluateJavascript("window.__setCockpitVisible && window.__setCockpitVisible(false);", null);
+            mainWebView.onPause();
+        }
         super.onPause();
     }
 

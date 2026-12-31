@@ -13,6 +13,8 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
@@ -31,11 +33,13 @@ import java.util.concurrent.atomic.AtomicReference;
 public class LocalConfigServer {
 
     private static final int PORT = 8765;
+    private static final int UDP_DISCOVERY_PORT = 8766;
     private static final int MAX_BODY = 524288; // 512 KB (supports base64 album art + live JSON)
     private static final int MAX_AUTH_FAILURES = 15;
     private final Activity activity;
     private final WebView webView;
     private ServerSocket serverSocket;
+    private DatagramSocket udpSocket;
     private ExecutorService pool;
     private volatile boolean running = false;
     private volatile String sessionToken = "";
@@ -54,6 +58,7 @@ public class LocalConfigServer {
             running = true;
             pool = Executors.newCachedThreadPool();
             pool.execute(this::serveLoop);
+            pool.execute(this::udpDiscoveryLoop);
         }
     }
 
@@ -77,6 +82,30 @@ public class LocalConfigServer {
         }
     }
 
+    private void udpDiscoveryLoop() {
+        try {
+            DatagramSocket ds = new DatagramSocket(null);
+            ds.setReuseAddress(true);
+            ds.bind(new InetSocketAddress(UDP_DISCOVERY_PORT));
+            udpSocket = ds;
+            byte[] buf = new byte[128];
+            while (running && !ds.isClosed()) {
+                DatagramPacket pkt = new DatagramPacket(buf, buf.length);
+                ds.receive(pkt);
+                String msg = new String(pkt.getData(), 0, pkt.getLength(), StandardCharsets.UTF_8).trim();
+                if ("CARCOCKPIT_PING".equals(msg)) {
+                    byte[] resp = "CARCOCKPIT_OK:8765".getBytes(StandardCharsets.UTF_8);
+                    DatagramPacket reply = new DatagramPacket(resp, resp.length, pkt.getAddress(), pkt.getPort());
+                    ds.send(reply);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { if (udpSocket != null) udpSocket.close(); } catch (Exception ignored) {}
+            udpSocket = null;
+        }
+    }
+
     private void serveLoop() {
         try {
             ServerSocket ss = new ServerSocket();
@@ -95,6 +124,7 @@ public class LocalConfigServer {
         } finally {
             running = false;
             try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
+        try { if (udpSocket != null) udpSocket.close(); } catch (Exception ignored) {}
             serverSocket = null;
         }
     }
@@ -143,7 +173,7 @@ public class LocalConfigServer {
 
             // Health ping for Phone Companion auto-discovery
             if ("GET".equalsIgnoreCase(method) && reqPath.startsWith("/ping")) {
-                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.13\"}");
+                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.15\"}");
                 return;
             }
 
@@ -273,6 +303,12 @@ public class LocalConfigServer {
             if (root.has("radar") && !root.isNull("radar")) {
                 String radarJson = root.getJSONObject("radar").toString();
                 evalJs("window.onRelayRadar && window.onRelayRadar(" + JSONObject.quote(radarJson) + ");");
+            }
+            if (root.has("phoneEpochMs") && !root.isNull("phoneEpochMs")) {
+                long epochMs = root.optLong("phoneEpochMs", 0L);
+                if (epochMs > 1700000000000L) {
+                    evalJs("window.onRelayClock && window.onRelayClock(" + epochMs + ");");
+                }
             }
         } catch (Exception ignored) {}
     }

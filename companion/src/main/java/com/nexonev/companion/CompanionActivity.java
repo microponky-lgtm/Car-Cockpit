@@ -332,7 +332,8 @@ public class CompanionActivity extends Activity {
         // 2x2 Status Pill Grid
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
-        pillTboxVal = addTelemetryPill(row1, "TBox Link", "Standby", true);
+        pillTboxVal = addTelemetryPill(row1, "TBox Link (Tap for IP)", "Standby", true);
+        ((View) pillTboxVal.getParent()).setOnClickListener(v -> showTboxDiagDialog());
         pillMediaVal = addTelemetryPill(row1, "Media", "No audio", false);
         card.addView(row1);
 
@@ -348,7 +349,7 @@ public class CompanionActivity extends Activity {
 
         // 5-Tyre Treel TPMS Strip
         TextView tpmsLbl = new TextView(this);
-        tpmsLbl.setText("TREEL 5-TYRE LIVE PREVIEW");
+        tpmsLbl.setText("TREEL 5-TYRE LIVE PREVIEW · TAP ANY TYRE TO SWAP");
         tpmsLbl.setTextColor(C_TEXT_MUTED);
         tpmsLbl.setTextSize(10f);
         tpmsLbl.setTypeface(Typeface.DEFAULT_BOLD);
@@ -389,6 +390,24 @@ public class CompanionActivity extends Activity {
             temp.setTextSize(10f);
             cell.addView(temp);
 
+            final int slotIdx = i;
+            cell.setClickable(true);
+            cell.setOnClickListener(v -> {
+                JSONObject snap = CompanionRelayService.liveTreelSnapshot;
+                JSONObject cur = snap != null ? snap.optJSONObject(TYRE_KEYS[slotIdx]) : null;
+                if (cur == null || !cur.has("mac")) {
+                    Toast.makeText(this, "No sensor detected in " + TYRE_LABELS[slotIdx] + " yet", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String mac = cur.optString("mac", "");
+                int curPsi = cur.optInt("psi", 0);
+                String[] wheelNames = {"Front Left (FL)", "Front Right (FR)", "Rear Left (RL)", "Rear Right (RR)", "Spare / Boot (BOOT)"};
+                showObsidianSelectDialog("Move " + curPsi + " PSI Sensor To:", wheelNames, null, slotIdx, picked -> {
+                    CompanionRelayService.assignTreelSlot(mac, TYRE_KEYS[picked]);
+                    refreshLiveTelemetry();
+                    Toast.makeText(this, "Moved " + curPsi + " PSI sensor → " + TYRE_LABELS[picked], Toast.LENGTH_SHORT).show();
+                });
+            });
             tyreCells[i] = cell;
             tyrePsiTxt[i] = psi;
             tyreTempTxt[i] = temp;
@@ -424,6 +443,62 @@ public class CompanionActivity extends Activity {
 
         row.addView(box);
         return v;
+    }
+
+    private void showTboxDiagDialog() {
+        if (isFinishing() || isDestroyed()) return;
+        Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(18), dp(18), dp(16));
+        card.setBackground(roundRect(C_DIALOG, C_BORDER_DLG, 20));
+
+        TextView title = new TextView(this);
+        title.setText("TBox Link Diagnostics");
+        title.setTextColor(C_TEXT_PRI);
+        title.setTextSize(16f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        card.addView(title);
+
+        TextView info = new TextView(this);
+        info.setText("Status: " + CompanionRelayService.liveStatus + "\nProbe: " + CompanionRelayService.liveNetDiag);
+        info.setTextColor(C_TEXT_SEC);
+        info.setTextSize(12f);
+        info.setPadding(0, dp(8), 0, dp(12));
+        card.addView(info);
+
+        EditText inpIp = makeLabeledInput(card, "MANUAL TBOX IP (OPTIONAL)", "e.g. 192.168.50.1 (blank = Auto)", sp.getString("manual_tbox_ip", ""), InputType.TYPE_CLASS_TEXT);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnAuto = makeBtn("Auto", C_ELEVATED, C_TEXT_PRI, v -> {
+            sp.edit().remove("manual_tbox_ip").apply();
+            CompanionRelayService.notifyConfigChanged();
+            Toast.makeText(this, "Switched to Auto discovery", Toast.LENGTH_SHORT).show();
+            dlg.dismiss();
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        lp1.setMargins(0, dp(6), dp(8), 0);
+        btnAuto.setLayoutParams(lp1);
+
+        Button btnSave = makePrimaryBtn("Save IP", v -> {
+            sp.edit().putString("manual_tbox_ip", inpIp.getText().toString().trim()).apply();
+            CompanionRelayService.notifyConfigChanged();
+            Toast.makeText(this, "Saved TBox IP · Probing...", Toast.LENGTH_SHORT).show();
+            dlg.dismiss();
+        });
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, dp(42), 1.4f);
+        lp2.setMargins(0, dp(6), 0, 0);
+        btnSave.setLayoutParams(lp2);
+
+        row.addView(btnAuto);
+        row.addView(btnSave);
+        card.addView(row);
+
+        dlg.setContentView(card);
+        configureDialogWindow(dlg);
+        dlg.show();
     }
 
     private void buildConfigCard(LinearLayout root) {
@@ -928,7 +1003,7 @@ public class CompanionActivity extends Activity {
                 boolean warn = psi < minPsi || psi > maxPsi;
                 tyrePsiTxt[i].setText(psi + "");
                 tyrePsiTxt[i].setTextColor(warn ? C_DANGER : C_TEXT_PRI);
-                tyreTempTxt[i].setText(temp + "°C");
+                tyreTempTxt[i].setText(temp > 0 ? (temp + "°C") : "--");
                 tyreTempTxt[i].setTextColor(C_TEXT_SEC);
                 tyreCells[i].setBackground(roundRect(warn ? C_DANGER_SOFT : C_ELEVATED, warn ? C_DANGER : C_EMERALD_BDR, 10));
             } else {
@@ -1237,6 +1312,9 @@ public class CompanionActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             req.add("android.permission.POST_NOTIFICATIONS");
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.NEARBY_WIFI_DEVICES") != PackageManager.PERMISSION_GRANTED) {
+            req.add("android.permission.NEARBY_WIFI_DEVICES");
         }
         if (req.isEmpty()) Toast.makeText(this, "All Bluetooth & Location permissions granted ✓", Toast.LENGTH_SHORT).show();
         else requestPermissions(req.toArray(new String[0]), 201);
