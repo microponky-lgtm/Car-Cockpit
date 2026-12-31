@@ -2,21 +2,15 @@
 
 All notable changes to **Car-Cockpit** are documented in this file.
 
+## [v1.0.3] - 2026-12-31
+### Added & Hardened
+- **Interactive Strike-Through RAM Cleaner**: Tap the Home broom or Parked RAM Cleaner to view cleanable background apps and watch each app strike through with a checkmark as it's closed—while strictly locking AutoKit, Car, Music/Spotify, Treel, SystemUI, Equalizer, and keyboards as Protected.
+- **Safe Stock Launcher Hibernation & 1-Tap Revive**: Safely hibernate the stock TBox launcher once Car-Cockpit is set as Home (zero brick risk—never disables the package) with 1-tap Revive Stock Home anytime.
+- **Razor-Sharp Vector Adaptive Icon**: Crisp zero-blur Android Vector Drawable icon with Android 13–15 `<monochrome>` themed drawer support.
+- **Hardened Phone-to-Car Wi-Fi Setup**: 1-tap local setup page with a 6-character one-time token, 5-minute auto-timeout, site-local IP check, and strict `https://` validation so you never type long URLs on the 7" touchscreen.
+- **Real Hardware Equalizer & Zero-Flash Boot**: Launches your head unit's actual Equalizer DSP, removes the startup Home flash, unifies Time/Date card accents, and fixes the `GPS` button scope bug.
+- **Android 10–15 Compatibility & 60fps A133 Tuning**: Fixed Android 14/15 `RECEIVER_EXPORTED` & `BLUETOOTH_SCAN` permissions, removed residual matte-mode blur passes, eliminated eager TTS RAM overhead (~20 MB saved), reused BLE AES Cipher, and closed DOM XSS.
+
 ## [v1.0.2] - 2026-12-31
 ### Fixed & Added
-- **Fixed Left-Rail `Car` Exit Button**: No longer blanks out the active view when tapped.
-- **Real-Time Song Sync**: Added live `MediaController.Callback` for instant track title, artist, and duration updates across music apps, and disabled demo track overrides inside the APK.
-- **Full-Bleed Adaptive App Icon**: Replaced padded icon with a crisp dark obsidian Android Adaptive Icon (no white square border).
-- **Stabilized Map `Home` / `Work` Hold**: Tracks live GPS separately from map target and pauses auto-recenter for 15s after tapping `Home` or `Work`.
-- **Cleaner `EV` App Filter**: Removed non-EV shopping/utility apps from the `EV` filter tab and added lazy icon loading for instant scrolling with 200+ apps.
-- **Live Weather & AQI**: Automatically fetches real-time temperature, US AQI, and PM2.5 via keyless Open-Meteo and removed hardcoded city text from the clock card.
-
-## [v1.0.1] - 2026-12-31
-### Improved & Fixed
-- **60fps Head-Unit Responsiveness**: Switched default surface to zero-blur Solid Matte, on-demand map animation, and smooth touch-momentum scrolling.
-- **1-Tap Car Button & Dynamic AutoKit Launch**: Added factory infotainment exit and dynamic `PackageManager` AutoKit resolution.
-- **Real Android 10 RAM Cleaner & Treel BLE Diagnostics**: Whitelisted background app trim and live BLE scan status reporting.
-
-## [v1.0.0] - 2026-12-30
-### Added
-- Initial release of Car-Cockpit zero-OBD Android head-unit launcher with live map, 5-tyre Treel TPMS, color-coded EV charging hub, cinema welcome voices, Stealth OLED blackout, and built-in GitHub Releases updater.
+- Fixed `Car` left-rail exit button, stabilized 15s `Home`/`Work` map hold, cleaned `EV` app filter, added lazy icon loading, and wired live Open-Meteo Weather & AQI.

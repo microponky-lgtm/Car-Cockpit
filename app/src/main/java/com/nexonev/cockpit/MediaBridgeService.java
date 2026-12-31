@@ -20,10 +20,22 @@ import java.util.List;
 public class MediaBridgeService extends NotificationListenerService {
 
     private static WeakReference<WebView> webViewRef;
+    private static WeakReference<MediaBridgeService> instanceRef;
+    private static String lastMediaJson = null;
     private MediaController activeController;
 
     public static void attachWebView(WebView wv) {
         webViewRef = new WeakReference<>(wv);
+        if (lastMediaJson != null && wv != null) {
+            final String payload = JSONObject.quote(lastMediaJson);
+            wv.postDelayed(() -> wv.evaluateJavascript("window.onNativeMediaUpdate && window.onNativeMediaUpdate(" + payload + ");", null), 600);
+        }
+        forcePoll();
+    }
+
+    public static void forcePoll() {
+        MediaBridgeService svc = instanceRef != null ? instanceRef.get() : null;
+        if (svc != null) svc.bindActiveSession();
     }
 
     private final MediaController.Callback mediaCallback = new MediaController.Callback() {
@@ -41,11 +53,13 @@ public class MediaBridgeService extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        instanceRef = new WeakReference<>(this);
         bindActiveSession();
     }
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
+        instanceRef = new WeakReference<>(this);
         bindActiveSession();
         if (sbn == null || sbn.getNotification() == null) return;
         Bundle extras = sbn.getNotification().extras;
@@ -107,8 +121,6 @@ public class MediaBridgeService extends NotificationListenerService {
     }
 
     public static void pushMedia(String title, String artist, boolean playing, int durationSec, int posSec) {
-        WebView wv = webViewRef != null ? webViewRef.get() : null;
-        if (wv == null) return;
         try {
             JSONObject obj = new JSONObject();
             obj.put("title", title);
@@ -116,7 +128,10 @@ public class MediaBridgeService extends NotificationListenerService {
             obj.put("playing", playing);
             if (durationSec > 0) obj.put("duration", durationSec);
             if (posSec >= 0) obj.put("pos", posSec);
-            String payload = JSONObject.quote(obj.toString());
+            lastMediaJson = obj.toString();
+            WebView wv = webViewRef != null ? webViewRef.get() : null;
+            if (wv == null) return;
+            String payload = JSONObject.quote(lastMediaJson);
             wv.post(() -> wv.evaluateJavascript("window.onNativeMediaUpdate && window.onNativeMediaUpdate(" + payload + ");", null));
         } catch (Exception ignored) {}
     }

@@ -39,6 +39,7 @@ public class CockpitBridge {
     private TextToSpeech tts;
     private final AppUpdater updater;
     private TreelBleScanner treelScanner;
+    private final LocalConfigServer configServer;
     private static final Set<String> RAM_WHITELIST = new HashSet<>(Arrays.asList(
             "com.nexonev.cockpit",
             "cn.manstep.phonemirrorBox",
@@ -52,11 +53,8 @@ public class CockpitBridge {
         this.activity = activity;
         this.webView = webView;
         this.updater = new AppUpdater(activity, webView);
-        this.tts = new TextToSpeech(activity, status -> {
-            if (status == TextToSpeech.SUCCESS) {
-                tts.setLanguage(new Locale("en", "IN"));
-            }
-        });
+        this.configServer = new LocalConfigServer(activity, webView);
+        this.tts = null; // Lazy-init only if needed; saves ~20 MB RAM on 2 GB TBox
     }
 
     @JavascriptInterface
@@ -243,6 +241,7 @@ public class CockpitBridge {
             long now = SystemClock.uptimeMillis();
             am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
             am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0));
+            webView.postDelayed(MediaBridgeService::forcePoll, 450);
         } catch (Exception ignored) {}
     }
 
@@ -352,7 +351,164 @@ public class CockpitBridge {
         } catch (Exception ignored) {}
     }
 
+
+    @JavascriptInterface
+    public void openEqualizer() {
+        // First try launching the TBox hardware Equalizer app, else Android system audio effects panel
+        if (launchByLabelMatch("equalizer", "dsp", "viper")) return;
+        try {
+            Intent eq = new Intent("android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL");
+            eq.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(eq);
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String startPhoneSetup() {
+        return configServer.startAndGetUrl();
+    }
+
+    @JavascriptInterface
+    public String fetchJsonUrl(String rawUrl) {
+        if (rawUrl == null || !rawUrl.startsWith("https://")) return "";
+        HttpURLConnection conn = null;
+        try {
+            String target = rawUrl.endsWith("/json") ? rawUrl : rawUrl.replaceAll("/+$", "") + "/json";
+            conn = (HttpURLConnection) new URL(target).openConnection();
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setRequestMethod("GET");
+            if (conn.getResponseCode() == 200) {
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+                return sb.toString();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return "";
+    }
+
+
+    private boolean isProtectedPackage(String pkg, String labelLower, android.content.pm.ApplicationInfo ai) {
+        if (pkg == null) return true;
+        String p = pkg.toLowerCase(Locale.US);
+        if (RAM_WHITELIST.contains(pkg)) return true;
+        if (p.startsWith("com.android.") || p.startsWith("android") || p.contains("systemui")
+                || p.contains("inputmethod") || p.contains("keyboard") || p.contains("webview")
+                || p.contains("google.android.gms") || p.contains("google.android.gsf")
+                || p.contains("bluetooth") || p.contains("telecom") || p.contains("phone")) return true;
+        if (ai != null && (ai.flags & android.content.pm.ApplicationInfo.FLAG_PERSISTENT) != 0) return true;
+        if (labelLower != null && (labelLower.contains("autokit") || labelLower.equals("car")
+                || labelLower.equals("backcar") || labelLower.contains("music") || labelLower.contains("spotify")
+                || labelLower.contains("treel") || labelLower.contains("equalizer") || labelLower.contains("settings")
+                || labelLower.contains("bt phone"))) return true;
+        return false;
+    }
+
+    @JavascriptInterface
+    public String getCleanableApps() {
+        JSONArray arr = new JSONArray();
+        try {
+            PackageManager pm = activity.getPackageManager();
+            Intent q = new Intent(Intent.ACTION_MAIN, null);
+            q.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> apps = pm.queryIntentActivities(q, 0);
+            Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
+            for (ResolveInfo ri : apps) {
+                String pkg = ri.activityInfo.packageName;
+                String name = ri.loadLabel(pm).toString();
+                if (isProtectedPackage(pkg, name.toLowerCase(Locale.US), ri.activityInfo.applicationInfo)) continue;
+                JSONObject o = new JSONObject();
+                o.put("pkg", pkg);
+                o.put("name", name);
+                arr.put(o);
+            }
+        } catch (Exception ignored) {}
+        return arr.toString();
+    }
+
+    @JavascriptInterface
+    public String killBackgroundApp(String pkg) {
+        JSONObject o = new JSONObject();
+        try {
+            if (isProtectedPackage(pkg, "", null)) {
+                o.put("freedMb", 0);
+                return o.toString();
+            }
+            ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo before = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(before);
+            am.killBackgroundProcesses(pkg);
+            ActivityManager.MemoryInfo after = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(after);
+            long freedMb = Math.max(0, (after.availMem - before.availMem) / (1024 * 1024));
+            o.put("freedMb", freedMb);
+        } catch (Exception ignored) {}
+        return o.toString();
+    }
+
+    private String findStockLauncherPkg() {
+        try {
+            PackageManager pm = activity.getPackageManager();
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            for (ResolveInfo ri : pm.queryIntentActivities(home, 0)) {
+                String pkg = ri.activityInfo.packageName;
+                if (!pkg.equals(activity.getPackageName())) {
+                    activity.getSharedPreferences("cockpit_sys", Context.MODE_PRIVATE)
+                            .edit().putString("stock_home_pkg", pkg).apply();
+                    return pkg;
+                }
+            }
+        } catch (Exception ignored) {}
+        return activity.getSharedPreferences("cockpit_sys", Context.MODE_PRIVATE).getString("stock_home_pkg", "");
+    }
+
+    @JavascriptInterface
+    public String hibernateStockLauncher() {
+        try {
+            String stockPkg = findStockLauncherPkg();
+            if (stockPkg == null || stockPkg.isEmpty()) return "No alternate system launcher found";
+            ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+            am.killBackgroundProcesses(stockPkg);
+            return "Hibernated stock launcher (" + stockPkg + ") · Tap Revive anytime";
+        } catch (Exception e) {
+            return "Could not hibernate stock launcher";
+        }
+    }
+
+    @JavascriptInterface
+    public void reviveStockLauncher() {
+        try {
+            String stockPkg = findStockLauncherPkg();
+            if (stockPkg != null && !stockPkg.isEmpty()) {
+                Intent launch = activity.getPackageManager().getLaunchIntentForPackage(stockPkg);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    activity.startActivity(launch);
+                    return;
+                }
+            }
+        } catch (Exception ignored) {}
+        openStockHome();
+    }
+
+    @JavascriptInterface
+    public String getAppVersion() {
+        try {
+            return "v" + activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "v1.0.3";
+        }
+    }
+
     public void shutdown() {
+        if (configServer != null) configServer.stop();
         if (tts != null) {
             tts.stop();
             tts.shutdown();

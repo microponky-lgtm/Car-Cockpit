@@ -610,6 +610,8 @@
     font-weight: 500;
   }
   .stat-head svg { width: 13px; height: 13px; stroke: currentColor; stroke-width: 1.7; fill: none; flex-shrink: 0; }
+  .stat-card .stat-head { color: var(--accent); }
+  .stat-card { border-color: var(--accent-border); }
   .stat-card.alert .stat-head { color: var(--warn); }
 
   .stat-main {
@@ -743,8 +745,8 @@
     align-items: flex-end;
     gap: 3px;
     padding: 0 8px 2px 8px;
-    -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,1) 55%, rgba(0,0,0,0) 100%);
-    mask-image: linear-gradient(to top, rgba(0,0,0,1) 55%, rgba(0,0,0,0) 100%);
+    
+    
   }
   .music-viz.off { display: none; }
   .music-viz i {
@@ -1308,6 +1310,53 @@
     .hero-name { font-size: 22px; }
     .stat-main { font-size: 19px; }
   }
+
+  /* Zero-Blur Matte Enforcement for Allwinner A133 60fps */
+  [data-glass="off"] .ctrl-btn,
+  [data-glass="off"] .sheet-backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  [data-glass="off"] .sheet-backdrop { background: rgba(0, 0, 0, 0.78); }
+  .sheet-head { position: sticky; top: 0; background: var(--bg-card-solid); z-index: 3; padding-bottom: 8px; }
+  .status-btn { width: 32px; height: 32px; }
+
+  /* Interactive Strike-Through RAM Cleaner Sheet */
+  .ram-summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-radius: var(--r-card);
+    background: var(--bg-card-2); border: 1px solid var(--border-hairline);
+  }
+  .ram-freed { font-size: 16px; font-weight: 700; color: var(--accent); }
+  .ram-meta-txt { font-size: 11px; color: var(--text-secondary); }
+  .ram-list { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .ram-row {
+    min-height: 42px; padding: 8px 11px; border-radius: var(--r-ctrl);
+    background: var(--bg-card-2); border: 1px solid var(--border-hairline);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    text-align: left; width: 100%;
+    transition: opacity 200ms var(--ease), border-color 180ms var(--ease);
+  }
+  .ram-row-name { position: relative; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+  .ram-row-name::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 52%; height: 1.5px;
+    background: var(--accent); transform: scaleX(0); transform-origin: left center;
+    transition: transform 220ms var(--ease);
+  }
+  .ram-row.cleaned { opacity: 0.50; pointer-events: none; border-color: var(--accent-border); }
+  .ram-row.cleaned .ram-row-name::after { transform: scaleX(1); }
+  .ram-chk {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink); display: none;
+    align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+  }
+  .ram-row.cleaned .ram-chk { display: inline-flex; }
+  .ram-locked-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .ram-locked-item {
+    min-height: 34px; padding: 6px 10px; border-radius: var(--r-ctrl);
+    background: rgba(var(--accent-rgb), 0.08); border: 1px solid var(--accent-border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11.5px; font-weight: 600; color: var(--text-primary);
+  }
+  .ram-locked-tag { font-size: 10px; color: var(--accent); }
+
 </style>
 </head>
 <body>
@@ -1475,6 +1524,7 @@
                 <span>AutoKit</span>
               </button>
               <div class="map-btn-group">
+                <button class="map-action-btn glass" id="btnMapGps" title="Center on My GPS">GPS</button>
                 <button class="map-action-btn glass" id="btnMapHome">Home</button>
                 <button class="map-action-btn glass" id="btnMapWork">Work</button>
               </div>
@@ -1759,7 +1809,7 @@
   </div>
 
   <!-- CINEMA PURE-BLACK WELCOME SEQUENCE (SILVER TATA + TWINKLE -> VOICE + CAR -> FLIP GLIDE LEFT) -->
-  <div class="welcome-overlay" id="welcomeOverlay" aria-label="Welcome Sequence">
+  <div class="welcome-overlay active" id="welcomeOverlay" aria-label="Welcome Sequence">
     <div class="wel-bg"></div>
     <div class="wel-stage">
       <div class="wel-tata">
@@ -1822,6 +1872,10 @@
     { id: "emerald",name: "Eco Emerald",      hex: "#4cc986", rgb: "76, 201, 134" }
   ];
 
+  const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
+  const DEFAULT_PREFS = {
+    theme: "dark", glass: "off", accent: "bronze", size: "auto", driverName: "Himanshu", greetingLine: "All systems ready. Let's drive!", voiceProfile: "clara", carName: "Nexon EV Max", carEdition: "Jet Edition", welcomeOn: true, chimeOn: true, vizOn: true, clock24h: false, tpmsWarnPsi: 32, updateRepo: "microponky-lgtm/Car-Cockpit", homeLabel: "Home", homeLat: 28.4595, homeLng: 77.0266, workLabel: "Work", workLat: 28.4949, workLng: 77.0897, chargerUrl: "", radarUrl: "", treelMap: { fl: "S1", fr: "S2", rl: "S3", rr: "S4", boot: "S5" }, customCar: ""
+  };
   let prefs = {
     theme: "dark",
     glass: "off",
@@ -1944,7 +1998,7 @@
 
   async function decodeVoiceBuffer(profileId) {
     if (decodedVoiceCache[profileId]) return decodedVoiceCache[profileId];
-    const uri = VOICE_URIS[profileId] || VOICE_URIS.aria;
+    const uri = VOICE_URIS[profileId] || VOICE_URIS.clara_generic;
     const ctx = getAudioCtx();
     if (!ctx || !uri) return null;
     const b64 = uri.includes(",") ? uri.split(",")[1] : "";
@@ -2171,6 +2225,7 @@
 
   /* ---------------- NAVIGATION ---------------- */
   function switchTab(tab) {
+    closeSheet();
     document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
     document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === `view-${tab}`));
     if (tab === "home" && map) setTimeout(() => map.invalidateSize(), 180);
@@ -2193,6 +2248,7 @@
   /* ---------------- SYNCED 1-TAP RAM BROOM CLEANER (HOME + PARKED) ---------------- */
   let ramTrimmed = false;
   function triggerRamClean() {
+    if (window.AndroidCockpit) return;
     const broomBtn = document.getElementById("btnHomeRamBroom");
     const homeLbl = document.getElementById("homeRamLabel");
     const fill = document.getElementById("ramFill");
@@ -2205,7 +2261,7 @@
 
     if (!ramTrimmed) {
       ramTrimmed = true;
-      broomBtn.classList.add("clean-ok");
+      
       homeLbl.textContent = "0.76 GB";
       fill.style.width = "38%";
       fill.classList.add("clean");
@@ -2223,8 +2279,8 @@
       showToast("RAM monitor reset");
     }
   }
-  document.getElementById("btnHomeRamBroom").addEventListener("click", triggerRamClean);
-  document.getElementById("btnRamTrim").addEventListener("click", triggerRamClean);
+  document.getElementById("btnHomeRamBroom").addEventListener("click", openRamSheet);
+  document.getElementById("btnRamTrim").addEventListener("click", openRamSheet);
 
   /* ---------------- STEALTH OLED ---------------- */
   function setStealth(on) { document.getElementById("stealthOverlay").classList.toggle("open", on); }
@@ -2243,7 +2299,7 @@
   let curLat = LOCS.nth.coords[0], curLng = LOCS.nth.coords[1];
   let tgtLat = curLat, tgtLng = curLng;
   let curHeading = 38, tgtHeading = 38;
-  let userMarker = null;
+  let userMarker = null, lastGpsLat = null, lastGpsLng = null, manualPanUntil = 0, kickPuck = () => {};
 
   function calcBearing(lat1, lng1, lat2, lng2) {
     const dLng = (lng2 - lng1) * Math.PI / 180;
@@ -2265,7 +2321,7 @@
 
     // On-demand smooth puck interpolation (zero idle CPU/GPU drain on Allwinner A133)
     let puckAnimId = null;
-    const kickPuck = () => {
+    kickPuck = () => {
       if (puckAnimId) return;
       const step = () => {
         const dLat = tgtLat - curLat, dLng = tgtLng - curLng;
@@ -2290,7 +2346,7 @@
     };
     kickPuck();
 
-    let lastGpsLat = null, lastGpsLng = null, manualPanUntil = 0;
+
     if (navigator.geolocation) {
       try {
         navigator.geolocation.watchPosition((pos) => {
@@ -2330,6 +2386,7 @@
     if (map) map.flyTo(loc.coords, loc.zoom, { duration: 0.85 });
     showToast(loc.label);
   }
+  document.getElementById("btnMapGps").addEventListener("click", () => { manualPanUntil = 0; if (lastGpsLat !== null) { tgtLat = lastGpsLat; tgtLng = lastGpsLng; kickPuck(); map.flyTo([lastGpsLat, lastGpsLng], 15, { duration: 0.6 }); showToast("Centered on live GPS"); } else { showToast("Waiting for GPS fix..."); } });
   document.getElementById("btnMapHome").addEventListener("click", () => panToLoc("nth"));
   document.getElementById("btnMapWork").addEventListener("click", () => panToLoc("workloc"));
   document.getElementById("btnAutoKit").addEventListener("click", () => showToast("Launching AutoKit Navigation"));
@@ -2417,7 +2474,7 @@
       <div class="set-section">
         <span class="set-label">Car Image &amp; Badge</span>
         <div class="set-btn-row">
-          <input class="set-input" id="inpCarName" value="${prefs.carName}" placeholder="Car model name">
+          <input class="set-input" id="inpCarName" value="${escHtml(prefs.carName)}" placeholder="Car model name">
           <button class="set-chip" id="btnUploadCar">Upload Car PNG</button>
           ${prefs.customCar ? '<button class="set-chip" id="btnResetCar">Reset Jet</button>' : ""}
         </div>
@@ -2426,8 +2483,8 @@
       <div class="set-section">
         <span class="set-label">Welcome Greeting &amp; Voice Assistant (Female &amp; Male)</span>
         <div class="set-btn-row">
-          <input class="set-input" id="inpDriverName" value="${prefs.driverName}" placeholder="Your name (e.g. Himanshu)">
-          <input class="set-input" id="inpGreetingLine" value="${prefs.greetingLine}" placeholder="Closing line (e.g. Enjoy your ride!)">
+          <input class="set-input" id="inpDriverName" value="${escHtml(prefs.driverName)}" placeholder="Your name (e.g. Himanshu)">
+          <input class="set-input" id="inpGreetingLine" value="${escHtml(prefs.greetingLine)}" placeholder="Closing line (e.g. Enjoy your ride!)">
         </div>
         <div class="set-btn-row" style="margin-top:4px;">
           <button class="set-chip ${prefs.voiceProfile === "clara" ? "active" : ""}" data-voice="clara">Clara · F (UK)</button>
@@ -2457,11 +2514,19 @@
       </div>
 
       <div class="set-section">
+        <span class="set-label">Stock System Launcher Guard (Safe · Zero Brick Risk)</span>
+        <div class="set-btn-row">
+          <button class="set-chip" id="btnHibernateStock">Hibernate Stock Launcher</button>
+          <button class="set-chip active" id="btnReviveStock">Revive Stock Home</button>
+        </div>
+      </div>
+
+      <div class="set-section">
         <span class="set-label">Software Update</span>
         <div class="upd-card">
           <div class="upd-top">
             <div>
-              <div class="upd-ver tabular" id="updVerTitle">Installed: v1.0.0</div>
+              <div class="upd-ver tabular" id="updVerTitle">Installed: ${APP_VERSION}</div>
               <div class="upd-state" id="updStateText">${updState.statusText}</div>
             </div>
             <button class="set-chip active" id="btnCheckUpd">${updState.hasUpdate ? "Download &amp; Install" : "Check Updates"}</button>
@@ -2479,6 +2544,10 @@
       <div class="set-section">
         <span class="set-label">Home / Work Locations &amp; Custom EV Charger URLs (Stored Locally)</span>
         <div class="set-btn-row">
+          <button class="set-chip active" id="btnPhoneSetup">Setup from Phone (Wi-Fi)</button>
+          <span class="upd-state tabular" id="phoneSetupUrl">No typing on car screen</span>
+        </div>
+        <div class="set-btn-row">
           <input class="set-input" id="inpHomeCoords" value="${prefs.homeLat}, ${prefs.homeLng}" placeholder="Home Lat, Lng">
           <button class="set-chip" id="btnSetHomeGps">Set Home GPS</button>
         </div>
@@ -2487,10 +2556,10 @@
           <button class="set-chip" id="btnSetWorkGps">Set Work GPS</button>
         </div>
         <div class="set-btn-row">
-          <input class="set-input" id="inpChargerUrl" value="${prefs.chargerUrl}" placeholder="Home / Society Charger URL (https://...)">
+          <input class="set-input" id="inpChargerUrl" value="${escHtml(prefs.chargerUrl)}" placeholder="Home / Society Charger URL (https://...)">
         </div>
         <div class="set-btn-row">
-          <input class="set-input" id="inpRadarUrl" value="${prefs.radarUrl}" placeholder="EV Fast-Charger Radar URL (https://...)">
+          <input class="set-input" id="inpRadarUrl" value="${escHtml(prefs.radarUrl)}" placeholder="EV Fast-Charger Radar URL (https://...)">
         </div>
       </div>
 
@@ -2616,6 +2685,16 @@
         openLauncherSettings();
       }, () => showToast("Allow Location permission to capture GPS"));
     };
+    document.getElementById("btnPhoneSetup").addEventListener("click", () => {
+      const lbl = document.getElementById("phoneSetupUrl");
+      if (window.AndroidCockpit && window.AndroidCockpit.startPhoneSetup) {
+        const url = window.AndroidCockpit.startPhoneSetup();
+        if (lbl) lbl.textContent = "Open on phone: " + url;
+        showToast("Open " + url + " on your phone");
+      } else {
+        if (lbl) lbl.textContent = "Available on Android APK (http://192.168.x.x:8765)";
+      }
+    });
     document.getElementById("btnSetHomeGps").addEventListener("click", () => grabGps("home"));
     document.getElementById("btnSetWorkGps").addEventListener("click", () => grabGps("work"));
     document.getElementById("inpChargerUrl").addEventListener("input", (e) => { prefs.chargerUrl = e.target.value.trim(); savePrefs(); });
@@ -2658,6 +2737,20 @@
     document.getElementById("btnOpenTreelApp").addEventListener("click", () => {
       if (window.AndroidCockpit && window.AndroidCockpit.launchApp) window.AndroidCockpit.launchApp("com.treel.care");
       else showToast("Launches Treel Care app on TBox");
+    });
+    document.getElementById("btnHibernateStock").addEventListener("click", () => {
+      if (window.AndroidCockpit && window.AndroidCockpit.hibernateStockLauncher) {
+        showToast(window.AndroidCockpit.hibernateStockLauncher());
+      } else {
+        showToast("Hibernates stock launcher safely on TBox (never disables it)");
+      }
+    });
+    document.getElementById("btnReviveStock").addEventListener("click", () => {
+      if (window.AndroidCockpit && window.AndroidCockpit.reviveStockLauncher) {
+        window.AndroidCockpit.reviveStockLauncher();
+      } else {
+        showToast("Revives stock Android Home launcher");
+      }
     });
     document.getElementById("btnResetPrefs").addEventListener("click", () => {
       prefs = { theme: "dark", glass: "off", accent: "bronze", size: "auto", driverName: "Himanshu", greetingLine: "All systems ready. Let's drive!", voiceProfile: "clara", carName: "Nexon EV Max", carEdition: "Jet Edition", welcomeOn: true, chimeOn: true, vizOn: true, clock24h: false, tpmsWarnPsi: 32, customCar: "" };
@@ -2717,9 +2810,9 @@
         <button class="sheet-close" id="closeSheetBtn">Done</button>
       </div>
       <div class="aqi-detail-grid tabular">
-        <div class="aqi-stat"><span>Temp</span><strong>14°C</strong></div>
-        <div class="aqi-stat"><span>AQI</span><strong style="color:var(--warn);">218</strong></div>
-        <div class="aqi-stat"><span>PM2.5</span><strong>138 µg/m³</strong></div>
+        <div class="aqi-stat"><span>Temp</span><strong>${liveWeather.temp}°C</strong></div>
+        <div class="aqi-stat"><span>AQI</span><strong style="color:${liveWeather.aqi >= 150 ? 'var(--warn)' : 'var(--ok)'};">${liveWeather.aqi}</strong></div>
+        <div class="aqi-stat"><span>PM2.5</span><strong>${liveWeather.pm25} µg/m³</strong></div>
       </div>
       <div class="aqi-advice">
         Outdoor AQI is elevated. Keep cabin AC on <strong>Recirculate</strong> mode and cabin air purifier active.
@@ -2730,7 +2823,7 @@
   }
 
   document.getElementById("btnLauncherSettings").addEventListener("click", openLauncherSettings);
-  document.getElementById("btnEq").addEventListener("click", openEqSheet);
+  document.getElementById("btnEq").addEventListener("click", () => { if (window.AndroidCockpit && window.AndroidCockpit.openEqualizer) window.AndroidCockpit.openEqualizer(); else openEqSheet(); });
   document.getElementById("cardWeather").addEventListener("click", openWeatherSheet);
   document.getElementById("cardClock").addEventListener("click", () => showToast("Clock synced"));
 
@@ -2779,10 +2872,16 @@
     try {
       const base = (prefs.chargerUrl || "").trim();
       if (!base) throw new Error("No URL");
-      const jsonUrl = base.endsWith("/json") ? base : base.replace(/\/+$/, "") + "/json";
-      const res = await fetch(jsonUrl, { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP");
-      const live = await res.json();
+      let live = null;
+      if (window.AndroidCockpit && window.AndroidCockpit.fetchJsonUrl) {
+        const raw = window.AndroidCockpit.fetchJsonUrl(base);
+        if (raw && raw.startsWith("{")) live = JSON.parse(raw);
+      } else {
+        const jsonUrl = base.endsWith("/json") ? base : base.replace(/\/+$/, "") + "/json";
+        const res = await fetch(jsonUrl, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP");
+        live = await res.json();
+      }
       if (live && Array.isArray(live.cards)) {
         const specMap = {
           "g1:1": ["G1-AC1", "11 kW · ₹10.62"], "g1:2": ["G1-AC2", "11 kW · ₹10.62"],
@@ -2902,7 +3001,7 @@
       <button class="app-tile glass ${a.accent ? "accent-ico" : ""}" data-app-idx="${idx}">
         <div class="app-icon"><svg viewBox="0 0 24 24">${a.icon}</svg></div>
         <div class="app-meta">
-          <span class="app-name">${a.name}</span>
+          <span class="app-name">${escHtml(a.name)}</span>
           <span class="app-cat">${a.cat}</span>
         </div>
       </button>
@@ -2934,7 +3033,7 @@
   });
 
   /* ---------------- IN-APP OTA UPDATER (GITHUB RELEASES) ---------------- */
-  const APP_VERSION = "v1.0.0";
+  const APP_VERSION = (window.AndroidCockpit && window.AndroidCockpit.getAppVersion) ? window.AndroidCockpit.getAppVersion() : "v1.0.3";
   let updState = {
     hasUpdate: false,
     latestTag: APP_VERSION,
@@ -3071,7 +3170,7 @@
                 ${a.icon ? `<img loading="lazy" decoding="async" src="data:image/png;base64,${a.icon}" style="width:100%;height:100%;object-fit:contain;" alt="">` : a.name.slice(0,2)}
               </div>
               <div class="app-meta">
-                <span class="app-name">${a.name}</span>
+                <span class="app-name">${escHtml(a.name)}</span>
                 <span class="app-cat">${a.cat}</span>
               </div>
             </button>
@@ -3107,11 +3206,11 @@
       try {
         const res = JSON.parse(window.AndroidCockpit.trimBackgroundRam() || "{}");
         syncNativeRam();
-        if (res.freedMb !== undefined) showToast(`Cleaned ${res.killedCount || 0} apps · ${res.freedMb} MB freed`);
+        if (res.freedMb !== undefined) { const sub = document.getElementById("ramSub"); if (sub) sub.textContent = `Cleaned ${res.killedCount || 0} apps · ${res.freedMb} MB freed`; showToast(`Cleaned ${res.killedCount || 0} apps · ${res.freedMb} MB freed`); }
       } catch (_) {}
     };
-    document.getElementById("btnHomeRamBroom").addEventListener("click", nativeTrim);
-    document.getElementById("btnRamTrim").addEventListener("click", nativeTrim);
+    
+    
 
     document.getElementById("btnPlayPause").addEventListener("click", () => window.AndroidCockpit.sendMediaKey("play_pause"));
     document.getElementById("btnPrev").addEventListener("click", () => window.AndroidCockpit.sendMediaKey("prev"));
@@ -3186,9 +3285,115 @@
   refreshWeatherAqi();
   setInterval(refreshWeatherAqi, 600000);
 
+
+  window.onPhoneConfigSaved = (jsonStr) => {
+    try {
+      const d = JSON.parse(jsonStr);
+      if (d.driverName) prefs.driverName = d.driverName;
+      if (d.chargerUrl) prefs.chargerUrl = d.chargerUrl;
+      if (d.radarUrl) prefs.radarUrl = d.radarUrl;
+      if (d.homeCoords) {
+        const pts = d.homeCoords.split(",").map(x => parseFloat(x.trim()));
+        if (pts.length === 2 && !Number.isNaN(pts[0]) && !Number.isNaN(pts[1])) { prefs.homeLat = pts[0]; prefs.homeLng = pts[1]; }
+      }
+      if (d.workCoords) {
+        const pts = d.workCoords.split(",").map(x => parseFloat(x.trim()));
+        if (pts.length === 2 && !Number.isNaN(pts[0]) && !Number.isNaN(pts[1])) { prefs.workLat = pts[0]; prefs.workLng = pts[1]; }
+      }
+      savePrefs(); applyPrefs(); refreshNth(false); refreshWeatherAqi();
+      showToast("Settings received from phone!");
+    } catch (_) {}
+  };
+
+
+  /* ---------------- INTERACTIVE STRIKE-THROUGH RAM CLEANER MODAL ---------------- */
+  const RAM_PROTECTED = ["AutoKit", "Car (Tata Exit)", "Music / Spotify", "Treel TPMS", "SystemUI & Keyboard", "Equalizer"];
+  function openRamSheet() {
+    let apps = [];
+    if (window.AndroidCockpit && window.AndroidCockpit.getCleanableApps) {
+      try { apps = JSON.parse(window.AndroidCockpit.getCleanableApps() || "[]"); } catch (_) {}
+    } else {
+      apps = [
+        { pkg: "com.android.chrome", name: "Chrome" },
+        { pkg: "com.google.android.youtube", name: "YouTube" },
+        { pkg: "in.startv.hotstar", name: "JioHotstar" },
+        { pkg: "com.android.vending", name: "Play Store" }
+      ];
+    }
+    let cleanedCount = 0;
+    let totalFreedMb = 0;
+    sheetBox.innerHTML = `
+      <div class="sheet-head">
+        <span class="sheet-title">RAM Cleaner</span>
+        <div style="display:flex;gap:6px;">
+          <button class="sheet-close" id="btnRamCleanAll">Clean All (${apps.length})</button>
+          <button class="set-chip" id="closeSheetBtn">Done</button>
+        </div>
+      </div>
+      <div class="ram-summary">
+        <div>
+          <div class="ram-freed tabular" id="ramFreedLive">0 apps cleaned</div>
+          <div class="ram-meta-txt tabular" id="ramSheetSub">${apps.length} non-essential apps · Essential apps locked</div>
+        </div>
+      </div>
+      <div class="set-section">
+        <span class="set-label">Tap Any App to Close (Or Tap Clean All)</span>
+        <div class="ram-list" id="ramCleanList">
+          ${apps.length ? apps.map(a => `
+            <button class="ram-row" data-rpkg="${escHtml(a.pkg)}">
+              <span class="ram-row-name">${escHtml(a.name)}</span>
+              <span class="ram-chk">✓</span>
+            </button>
+          `).join("") : '<div class="upd-state">All background apps are already clean.</div>'}
+        </div>
+      </div>
+      <div class="set-section">
+        <span class="set-label">Protected · Never Closed</span>
+        <div class="ram-locked-grid">
+          ${RAM_PROTECTED.map(n => `<div class="ram-locked-item"><span>${n}</span><span class="ram-locked-tag">Safe</span></div>`).join("")}
+        </div>
+      </div>
+    `;
+    backdrop.classList.add("open");
+    document.getElementById("closeSheetBtn").addEventListener("click", closeSheet);
+
+    const cleanRow = (row) => {
+      if (!row || row.classList.contains("cleaned")) return;
+      row.classList.add("cleaned");
+      cleanedCount += 1;
+      if (window.AndroidCockpit && window.AndroidCockpit.killBackgroundApp) {
+        try {
+          const r = JSON.parse(window.AndroidCockpit.killBackgroundApp(row.dataset.rpkg) || "{}");
+          totalFreedMb += Number(r.freedMb || 0);
+        } catch (_) {}
+      }
+      const liveEl = document.getElementById("ramFreedLive");
+      if (liveEl) liveEl.textContent = totalFreedMb > 0 ? `${cleanedCount} cleaned · ${totalFreedMb} MB freed` : `${cleanedCount} apps cleaned`;
+      const sub = document.getElementById("ramSub");
+      if (sub) sub.textContent = totalFreedMb > 0 ? `Cleaned ${cleanedCount} apps · ${totalFreedMb} MB freed` : `Cleaned ${cleanedCount} apps · Protected safe`;
+    };
+
+    sheetBox.querySelectorAll(".ram-row").forEach(r => r.addEventListener("click", () => cleanRow(r)));
+    document.getElementById("btnRamCleanAll").addEventListener("click", () => {
+      const rows = Array.from(sheetBox.querySelectorAll(".ram-row:not(.cleaned)"));
+      rows.forEach((r, i) => setTimeout(() => cleanRow(r), Math.min(i * 65, 1600)));
+      setTimeout(() => {
+        if (window.AndroidCockpit && window.AndroidCockpit.getRamStats) {
+          try {
+            const st = JSON.parse(window.AndroidCockpit.getRamStats() || "{}");
+            if (st.usedGb) {
+              document.getElementById("homeRamLabel").textContent = `${st.usedGb} GB`;
+              document.getElementById("ramBadge").textContent = `${st.usedGb} / ${st.totalGb} GB`;
+            }
+          } catch (_) {}
+        }
+      }, Math.min(rows.length * 65, 1600) + 250);
+    });
+  }
+
   /* ---------------- INIT ---------------- */
   applyPrefs();
-  if (prefs.welcomeOn) runWelcomeAnimation(false);
+  if (prefs.welcomeOn) runWelcomeAnimation(false); else cancelWelcome();
 })();
 </script>
 </body>

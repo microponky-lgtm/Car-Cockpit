@@ -112,7 +112,10 @@ public class MainActivity extends Activity {
         mf.addAction("com.android.music.playstatechanged");
         mf.addAction("com.spotify.music.metadatachanged");
         mf.addAction("com.spotify.music.playbackstatechanged");
-        try { registerReceiver(mediaReceiver, mf); } catch (Exception ignored) {}
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaReceiver, mf, Context.RECEIVER_EXPORTED);
+            else registerReceiver(mediaReceiver, mf);
+        } catch (Exception ignored) {}
 
         treelScanner = new TreelBleScanner(this, json -> runOnUiThread(() -> {
             if (mainWebView != null) {
@@ -211,12 +214,16 @@ public class MainActivity extends Activity {
     }
 
     private void requestRuntimePermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-            }, 101);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            java.util.List<String> req = new java.util.ArrayList<>();
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                req.add(Manifest.permission.ACCESS_FINE_LOCATION);
+                req.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+            }
+            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_SCAN") != PackageManager.PERMISSION_GRANTED) {
+                req.add("android.permission.BLUETOOTH_SCAN");
+            }
+            if (!req.isEmpty()) requestPermissions(req.toArray(new String[0]), 101);
         }
     }
 
@@ -231,6 +238,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        MediaBridgeService.forcePoll();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) enableImmersiveMode();
@@ -239,6 +252,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         try { unregisterReceiver(mediaReceiver); } catch (Exception ignored) {}
+        MediaBridgeService.attachWebView(null);
         if (treelScanner != null) treelScanner.stop();
         if (bridge != null) bridge.shutdown();
         closeOverlayWebView();

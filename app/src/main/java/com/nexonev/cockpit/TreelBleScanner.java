@@ -42,6 +42,7 @@ public class TreelBleScanner {
     private final Set<String> seenAnyBle = new HashSet<>();
     private final Set<String> seenTreel = new HashSet<>();
     private long lastDiagEmit = 0;
+    private Cipher cachedCipher;
 
     public TreelBleScanner(Context context, Listener listener) {
         this.context = context;
@@ -142,8 +143,8 @@ public class TreelBleScanner {
         try {
             byte[] block = new byte[16];
             System.arraycopy(src, offset, block, 0, 16);
-            Cipher cipher = Cipher.getInstance("AES/ECB/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(AES_KEY, "AES"));
+            if (cachedCipher == null) { cachedCipher = Cipher.getInstance("AES/ECB/NoPadding"); cachedCipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(AES_KEY, "AES")); }
+            Cipher cipher = cachedCipher;
             byte[] dec = cipher.doFinal(block);
             if ((dec[0] & 0xFF) != 0x16) return null;
             int tRaw = (dec[1] & 0xFF) | ((dec[2] & 0xFF) << 8);
@@ -175,7 +176,7 @@ public class TreelBleScanner {
             scanner = adapter.getBluetoothLeScanner();
             if (scanner != null && !running) {
                 ScanSettings settings = new ScanSettings.Builder()
-                        .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                        .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
                         .build();
                 scanner.startScan(null, settings, callback);
                 running = true;
