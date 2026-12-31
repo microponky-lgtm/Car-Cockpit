@@ -14,12 +14,12 @@ import android.os.ParcelUuid;
 import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
@@ -33,15 +33,16 @@ public class TreelBleScanner {
     private static final byte[] AES_KEY = "#@Trl2018-lespl$".getBytes(StandardCharsets.US_ASCII);
     private static final ParcelUuid TREEL_SVC_UUID = ParcelUuid.fromString("0000FFE0-0000-1000-8000-00805F9B34FB");
     private static final String PREFS = "treel_sensor_map";
+    private static final int MAX_SEEN_BLE = 256;
 
     private final Context context;
     private final Listener listener;
     private BluetoothLeScanner scanner;
-    private boolean running = false;
-    private final Map<String, String> macToWheel = new HashMap<>();
-    private final Set<String> seenAnyBle = new HashSet<>();
-    private final Set<String> seenTreel = new HashSet<>();
-    private long lastDiagEmit = 0;
+    private volatile boolean running = false;
+    private final Map<String, String> macToWheel = new ConcurrentHashMap<>();
+    private final Set<String> seenAnyBle = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final Set<String> seenTreel = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private volatile long lastDiagEmit = 0;
     private Cipher cachedCipher;
 
     public TreelBleScanner(Context context, Listener listener) {
@@ -59,26 +60,32 @@ public class TreelBleScanner {
     }
 
     private void loadMap() {
-        macToWheel.clear();
+        ConcurrentHashMap<String, String> fresh = new ConcurrentHashMap<>();
         try {
             SharedPreferences sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             String raw = sp.getString("map", "");
-            if (raw.isEmpty()) return;
-            JSONObject obj = new JSONObject(raw);
-            Iterator<String> it = obj.keys();
-            while (it.hasNext()) {
-                String wheel = it.next();
-                String mac = obj.optString(wheel, "").toUpperCase(Locale.US);
-                if (mac.contains(":")) macToWheel.put(mac, wheel);
+            if (!raw.isEmpty()) {
+                JSONObject obj = new JSONObject(raw);
+                Iterator<String> it = obj.keys();
+                while (it.hasNext()) {
+                    String wheel = it.next();
+                    String mac = obj.optString(wheel, "").toUpperCase(Locale.US);
+                    if (mac.contains(":")) fresh.put(mac, wheel);
+                }
             }
         } catch (Exception ignored) {}
+        macToWheel.clear();
+        macToWheel.putAll(fresh);
     }
 
     private final ScanCallback callback = new ScanCallback() {
         @Override
         public void onScanResult(int callbackType, ScanResult result) {
             if (result == null || result.getScanRecord() == null || result.getDevice() == null) return;
-            String mac = result.getDevice().getAddress().toUpperCase(Locale.US);
+            String rawAddr = result.getDevice().getAddress();
+            if (rawAddr == null || rawAddr.isEmpty()) return;
+            String mac = rawAddr.toUpperCase(Locale.US);
+            if (seenAnyBle.size() >= MAX_SEEN_BLE) seenAnyBle.clear();
             seenAnyBle.add(mac);
 
             ScanRecord rec = result.getScanRecord();
@@ -109,6 +116,7 @@ public class TreelBleScanner {
 
         @Override
         public void onScanFailed(int errorCode) {
+            running = false;
             emitDiag("BLE scan blocked by TBox firmware (code " + errorCode + ") — use Open Treel App");
         }
     };
@@ -139,13 +147,15 @@ public class TreelBleScanner {
         return null;
     }
 
-    private double[] decryptBlock(byte[] src, int offset) {
+    private synchronized double[] decryptBlock(byte[] src, int offset) {
         try {
             byte[] block = new byte[16];
             System.arraycopy(src, offset, block, 0, 16);
-            if (cachedCipher == null) { cachedCipher = Cipher.getInstance("AES/ECB/NoPadding"); cachedCipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(AES_KEY, "AES")); }
-            Cipher cipher = cachedCipher;
-            byte[] dec = cipher.doFinal(block);
+            if (cachedCipher == null) {
+                cachedCipher = Cipher.getInstance("AES/ECB/NoPadding");
+                cachedCipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(AES_KEY, "AES"));
+            }
+            byte[] dec = cachedCipher.doFinal(block);
             if ((dec[0] & 0xFF) != 0x16) return null;
             int tRaw = (dec[1] & 0xFF) | ((dec[2] & 0xFF) << 8);
             int pRaw = (dec[3] & 0xFF) | ((dec[4] & 0xFF) << 8);
@@ -166,7 +176,7 @@ public class TreelBleScanner {
     }
 
     @SuppressLint("MissingPermission")
-    public void start() {
+    public synchronized void start() {
         try {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
             if (adapter == null || !adapter.isEnabled()) {
@@ -182,18 +192,25 @@ public class TreelBleScanner {
                 running = true;
                 emitDiag("Listening for Treel BLE broadcasts...");
             }
+        } catch (SecurityException se) {
+            running = false;
+            emitDiag("BLE permission needed (Allow Location & Nearby Devices)");
         } catch (Exception e) {
-            emitDiag("BLE permission needed (Allow Location)");
+            running = false;
+            emitDiag("BLE scanner unavailable on this device");
         }
     }
 
     @SuppressLint("MissingPermission")
-    public void stop() {
+    public synchronized void stop() {
         try {
             if (scanner != null && running) {
                 scanner.stopScan(callback);
-                running = false;
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        } finally {
+            running = false;
+            scanner = null;
+        }
     }
 }

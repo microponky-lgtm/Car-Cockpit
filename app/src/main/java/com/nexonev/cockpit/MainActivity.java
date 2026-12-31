@@ -12,6 +12,8 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,18 +27,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Locale;
-import java.util.Set;
-
 public class MainActivity extends Activity {
-
-    private static final Set<String> ALLOWED_OVERLAY_HOSTS = new HashSet<>(Arrays.asList(
-            "m.youtube.com",
-            "www.youtube.com",
-            "www.hotstar.com"
-    ));
 
     private FrameLayout rootLayout;
     private WebView mainWebView;
@@ -44,9 +35,19 @@ public class MainActivity extends Activity {
     private WebView overlayWebView;
     private CockpitBridge bridge;
     private TreelBleScanner treelScanner;
+    private final Handler mediaPollHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mediaPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            MediaBridgeService.forcePoll();
+            mediaPollHandler.postDelayed(this, 3000);
+        }
+    };
+
     private final BroadcastReceiver mediaReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
+            if (i == null) return;
             String track = i.getStringExtra("track");
             String artist = i.getStringExtra("artist");
             boolean playing = i.getBooleanExtra("playing", true);
@@ -73,7 +74,7 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setGeolocationEnabled(true);
-        ws.setAllowFileAccess(true);
+        ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(false);
         ws.setAllowFileAccessFromFileURLs(false);
         ws.setAllowUniversalAccessFromFileURLs(false);
@@ -87,7 +88,6 @@ public class MainActivity extends Activity {
         mainWebView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // Keep main privileged WebView locked strictly to local asset; route HTTPS links to isolated overlay
                 String url = request.getUrl().toString();
                 if (url.startsWith("https://")) {
                     openOverlayWebView(url);
@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
 
         treelScanner = new TreelBleScanner(this, json -> runOnUiThread(() -> {
-            if (mainWebView != null) {
+            if (!isFinishing() && !isDestroyed() && mainWebView != null) {
                 mainWebView.evaluateJavascript("window.onTreelUpdate && window.onTreelUpdate(" + org.json.JSONObject.quote(json) + ");", null);
             }
         }));
@@ -137,11 +137,19 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Isolated, lazy-created, zero-JS-bridge WebView for allowlisted HTTPS EV PWAs (destroyed on close). */
+    /** Isolated, lazy-created, zero-JS-bridge WebView for HTTPS EV PWAs (destroyed on close). */
     @SuppressLint("SetJavaScriptEnabled")
     public void openOverlayWebView(final String url) {
         if (!isAllowedOverlayUrl(url)) return;
+        final String expectedOrigin;
+        try {
+            Uri u = Uri.parse(url);
+            expectedOrigin = "https://" + u.getHost();
+        } catch (Exception e) {
+            return;
+        }
         runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
             closeOverlayWebView();
             overlayContainer = new FrameLayout(this);
             overlayContainer.setBackgroundColor(Color.BLACK);
@@ -159,7 +167,8 @@ public class MainActivity extends Activity {
             overlayWebView.setWebChromeClient(new WebChromeClient() {
                 @Override
                 public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                    callback.invoke(origin, true, false);
+                    boolean allowed = origin != null && origin.startsWith(expectedOrigin);
+                    callback.invoke(origin, allowed, false);
                 }
             });
             overlayWebView.setWebViewClient(new WebViewClient() {
@@ -192,15 +201,17 @@ public class MainActivity extends Activity {
 
     public void closeOverlayWebView() {
         runOnUiThread(() -> {
+            if (overlayContainer != null && rootLayout != null) {
+                rootLayout.removeView(overlayContainer);
+                overlayContainer.removeAllViews();
+                overlayContainer = null;
+            }
             if (overlayWebView != null) {
                 overlayWebView.stopLoading();
                 overlayWebView.loadUrl("about:blank");
+                overlayWebView.removeAllViews();
                 overlayWebView.destroy();
                 overlayWebView = null;
-            }
-            if (overlayContainer != null) {
-                rootLayout.removeView(overlayContainer);
-                overlayContainer = null;
             }
         });
     }
@@ -227,6 +238,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 101 && treelScanner != null) {
+            treelScanner.start();
+        }
+    }
+
     private void enableImmersiveMode() {
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -240,7 +259,26 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (mainWebView != null) mainWebView.onResume();
+        if (overlayWebView != null) overlayWebView.onResume();
         MediaBridgeService.forcePoll();
+        mediaPollHandler.removeCallbacks(mediaPollRunnable);
+        mediaPollHandler.postDelayed(mediaPollRunnable, 2500);
+        if (mainWebView != null) {
+            mainWebView.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed() && mainWebView != null) {
+                    mainWebView.evaluateJavascript("window.onAppResumed && window.onAppResumed();", null);
+                }
+            }, 350);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        mediaPollHandler.removeCallbacks(mediaPollRunnable);
+        if (overlayWebView != null) overlayWebView.onPause();
+        if (mainWebView != null) mainWebView.onPause();
+        super.onPause();
     }
 
     @Override
@@ -251,11 +289,21 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        mediaPollHandler.removeCallbacks(mediaPollRunnable);
         try { unregisterReceiver(mediaReceiver); } catch (Exception ignored) {}
         MediaBridgeService.attachWebView(null);
         if (treelScanner != null) treelScanner.stop();
         if (bridge != null) bridge.shutdown();
         closeOverlayWebView();
+        if (mainWebView != null) {
+            if (rootLayout != null) rootLayout.removeView(mainWebView);
+            mainWebView.removeJavascriptInterface("AndroidCockpit");
+            mainWebView.stopLoading();
+            mainWebView.loadUrl("about:blank");
+            mainWebView.removeAllViews();
+            mainWebView.destroy();
+            mainWebView = null;
+        }
         super.onDestroy();
     }
 }
