@@ -116,7 +116,8 @@ public class AppUpdater {
                 if (assets != null) {
                     for (int i = 0; i < assets.length(); i++) {
                         JSONObject a = assets.getJSONObject(i);
-                        if (a.optString("name", "").endsWith(".apk")) {
+                        String aname = a.optString("name", "");
+                        if (aname.startsWith("Car-Cockpit") && aname.endsWith(".apk")) {
                             // Private repos require API asset url + octet-stream; public repos work with either
                             apkUrl = !token.isEmpty()
                                     ? a.optString("url", "")

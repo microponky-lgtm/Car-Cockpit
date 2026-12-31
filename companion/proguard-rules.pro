@@ -2,3 +2,4 @@
 -keep class com.nexonev.companion.CompanionRelayService { *; }
 -keep class com.nexonev.companion.PhoneMediaService { *; }
 -keep class com.nexonev.companion.CarConnectReceiver { *; }
+-keep class com.nexonev.companion.CompanionFileProvider { *; }

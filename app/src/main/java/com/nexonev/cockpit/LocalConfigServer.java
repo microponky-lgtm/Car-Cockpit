@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class LocalConfigServer {
 
     private static final int PORT = 8765;
-    private static final int MAX_BODY = 131072; // 128 KB (supports base64 album art + live JSON)
+    private static final int MAX_BODY = 524288; // 128 KB (supports base64 album art + live JSON)
     private static final int MAX_AUTH_FAILURES = 15;
     private final Activity activity;
     private final WebView webView;
@@ -143,7 +143,7 @@ public class LocalConfigServer {
 
             // Health ping for Phone Companion auto-discovery
             if ("GET".equalsIgnoreCase(method) && reqPath.startsWith("/ping")) {
-                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.5\"}");
+                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.7\"}");
                 return;
             }
 
@@ -248,6 +248,10 @@ public class LocalConfigServer {
             if (root.has("chargers") && !root.isNull("chargers")) {
                 String chgJson = root.getJSONObject("chargers").toString();
                 evalJs("window.onRelayChargers && window.onRelayChargers(" + JSONObject.quote(chgJson) + ");");
+            }
+            if (root.has("config") && !root.isNull("config")) {
+                String cfgJson = root.getJSONObject("config").toString();
+                evalJs("window.onPhoneConfigSaved && window.onPhoneConfigSaved(" + JSONObject.quote(cfgJson) + ");");
             }
             if (root.has("weather") && !root.isNull("weather")) {
                 String wxJson = root.getJSONObject("weather").toString();

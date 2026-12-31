@@ -857,7 +857,7 @@ public class CockpitBridge {
         try {
             return "v" + activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "v1.0.5";
+            return "v1.0.7";
         }
     }
 

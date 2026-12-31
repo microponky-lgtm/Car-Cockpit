@@ -19,6 +19,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -56,6 +57,8 @@ public class MainActivity extends Activity {
     private CockpitBridge bridge;
     private TreelBleScanner treelScanner;
     private File tileCacheRoot;
+    private ValueCallback<Uri[]> fileUploadCallback;
+    private static final int FILE_CHOOSER_REQ = 404;
 
     private final Handler mediaPollHandler = new Handler(Looper.getMainLooper());
     private final Runnable mediaPollRunnable = new Runnable() {
@@ -117,6 +120,24 @@ public class MainActivity extends Activity {
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 callback.invoke(origin, true, false);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                if (fileUploadCallback != null) {
+                    fileUploadCallback.onReceiveValue(null);
+                }
+                fileUploadCallback = filePathCallback;
+                try {
+                    Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                    pick.addCategory(Intent.CATEGORY_OPENABLE);
+                    pick.setType("image/*");
+                    startActivityForResult(Intent.createChooser(pick, "Select Car PNG / Image"), FILE_CHOOSER_REQ);
+                    return true;
+                } catch (Exception e) {
+                    fileUploadCallback = null;
+                    return false;
+                }
             }
         });
         mainWebView.setWebViewClient(new WebViewClient() {
@@ -354,6 +375,19 @@ public class MainActivity extends Activity {
                 req.add("android.permission.BLUETOOTH_SCAN");
             }
             if (!req.isEmpty()) requestPermissions(req.toArray(new String[0]), 101);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER_REQ && fileUploadCallback != null) {
+            Uri[] result = null;
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                result = new Uri[]{data.getData()};
+            }
+            fileUploadCallback.onReceiveValue(result);
+            fileUploadCallback = null;
         }
     }
 

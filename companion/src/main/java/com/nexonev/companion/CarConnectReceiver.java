@@ -55,7 +55,7 @@ public class CarConnectReceiver extends BroadcastReceiver {
     private boolean matchesCarFilter(Context context, String name) {
         if (name == null || name.isEmpty()) return false;
         SharedPreferences sp = context.getSharedPreferences("companion_prefs", Context.MODE_PRIVATE);
-        String raw = sp.getString("bt_filter", "AutoKit,TBox,Carlinkit,Nexon,Tata,Harman");
+        String raw = sp.getString("bt_filter", "AutoKit,TBox,Carlinkit,Nexon,Tata,Harman,ConnectNext");
         String lower = name.toLowerCase(Locale.US);
         for (String token : raw.split(",")) {
             String t = token.trim().toLowerCase(Locale.US);
