@@ -89,7 +89,9 @@ public class CockpitBridge {
     private String classifyApp(String pkg, String name) {
         String s = (pkg + " " + name).toLowerCase(Locale.US);
         if (s.contains("autokit") || s.contains("phonemirror") || s.contains("maps") || s.contains("treel")
-                || s.contains("tata") || s.contains("ira") || s.contains("volt") || s.contains("charge") || s.contains("statiq")) {
+                || s.contains("smarttyre") || s.contains("tata motors") || s.contains("ira.ev") || s.contains("tata power")
+                || s.contains("ez charge") || s.contains("voltmap") || s.contains("glida") || s.contains("chargezone")
+                || s.contains("jio-bp") || s.contains("statiq") || s.contains("ev tmsc")) {
             return "ev";
         }
         if (s.contains("spotify") || s.contains("youtube") || s.contains("music") || s.contains("hotstar")

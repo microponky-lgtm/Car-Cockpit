@@ -2162,7 +2162,7 @@
 
     document.getElementById("clockDay").textContent = dayStr;
     document.getElementById("clockTime").textContent = prefs.clock24h ? `${h24}:${m}` : `${h12}:${m} ${ampm}`;
-    document.getElementById("clockDate").textContent = `${dateStr} · Gurugram`;
+    document.getElementById("clockDate").textContent = `${dateStr} · ${now.getFullYear()}`;
     document.getElementById("stealthTime").textContent = prefs.clock24h ? `${h24}:${m}` : `${h12}:${m}`;
     document.getElementById("stealthDate").textContent = `${dayStr}, ${dateStr}`;
   }
@@ -2175,7 +2175,7 @@
     document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === `view-${tab}`));
     if (tab === "home" && map) setTimeout(() => map.invalidateSize(), 180);
   }
-  document.querySelectorAll(".nav-btn").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+  document.querySelectorAll(".nav-btn[data-tab]").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
   /* ---------------- LEFT-ONLY 5-TYRE TPMS ---------------- */
   let tpmsOpen = false;
@@ -2290,13 +2290,16 @@
     };
     kickPuck();
 
-    // Anti-jitter stabilized GPS (ignores >60m noisy fixes & <24m parked drift!)
+    let lastGpsLat = null, lastGpsLng = null, manualPanUntil = 0;
     if (navigator.geolocation) {
       try {
         navigator.geolocation.watchPosition((pos) => {
           if (pos.coords.accuracy && pos.coords.accuracy > 60) return;
           const nLat = pos.coords.latitude, nLng = pos.coords.longitude;
-          if (Math.hypot(nLat - tgtLat, nLng - tgtLng) > 0.00022) {
+          const moved = (lastGpsLat === null) ? 999 : Math.hypot(nLat - lastGpsLat, nLng - lastGpsLng);
+          if (moved > 0.00022) {
+            lastGpsLat = nLat; lastGpsLng = nLng;
+            if (Date.now() < manualPanUntil) return;
             tgtHeading = (typeof pos.coords.heading === "number" && !Number.isNaN(pos.coords.heading) && pos.coords.speed > 1.2)
               ? pos.coords.heading
               : calcBearing(curLat, curLng, nLat, nLng);
@@ -2322,6 +2325,7 @@
     tgtHeading = calcBearing(curLat, curLng, loc.coords[0], loc.coords[1]);
     tgtLat = loc.coords[0];
     tgtLng = loc.coords[1];
+    manualPanUntil = Date.now() + 15000;
     if (typeof kickPuck === "function") kickPuck();
     if (map) map.flyTo(loc.coords, loc.zoom, { duration: 0.85 });
     showToast(loc.label);
@@ -2365,8 +2369,8 @@
   }, 1000);
 
   document.getElementById("btnPlayPause").addEventListener("click", () => { isPlaying = !isPlaying; renderMedia(); });
-  document.getElementById("btnPrev").addEventListener("click", () => { trackIdx = (trackIdx - 1 + TRACKS.length) % TRACKS.length; TRACKS[trackIdx].pos = 0; isPlaying = true; renderMedia(); });
-  document.getElementById("btnNext").addEventListener("click", () => { trackIdx = (trackIdx + 1) % TRACKS.length; TRACKS[trackIdx].pos = 0; isPlaying = true; renderMedia(); });
+  document.getElementById("btnPrev").addEventListener("click", () => { if (window.AndroidCockpit) return; trackIdx = (trackIdx - 1 + TRACKS.length) % TRACKS.length; TRACKS[trackIdx].pos = 0; isPlaying = true; renderMedia(); });
+  document.getElementById("btnNext").addEventListener("click", () => { if (window.AndroidCockpit) return; trackIdx = (trackIdx + 1) % TRACKS.length; TRACKS[trackIdx].pos = 0; isPlaying = true; renderMedia(); });
   document.getElementById("scrubTrack").addEventListener("click", (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -3064,7 +3068,7 @@
           grid.innerHTML = list.map(a => `
             <button class="app-tile glass" data-pkg="${a.pkg}">
               <div class="app-icon" style="padding:4px;overflow:hidden;">
-                ${a.icon ? `<img src="data:image/png;base64,${a.icon}" style="width:100%;height:100%;object-fit:contain;" alt="">` : a.name.slice(0,2)}
+                ${a.icon ? `<img loading="lazy" decoding="async" src="data:image/png;base64,${a.icon}" style="width:100%;height:100%;object-fit:contain;" alt="">` : a.name.slice(0,2)}
               </div>
               <div class="app-meta">
                 <span class="app-name">${a.name}</span>
@@ -3115,9 +3119,11 @@
     window.onNativeMediaUpdate = (jsonStr) => {
       try {
         const m = JSON.parse(jsonStr);
-        if (m.title) document.getElementById("trackTitle").textContent = m.title;
-        if (m.artist) document.getElementById("trackArtist").textContent = m.artist;
-        if (typeof m.playing === "boolean") document.getElementById("mediaCard").classList.toggle("playing", m.playing);
+        if (m.title) { TRACKS[trackIdx].title = m.title; document.getElementById("trackTitle").textContent = m.title; }
+        if (m.artist !== undefined) { TRACKS[trackIdx].artist = m.artist || "Playing"; document.getElementById("trackArtist").textContent = TRACKS[trackIdx].artist; }
+        if (m.duration > 0) { TRACKS[trackIdx].duration = m.duration; document.getElementById("timeTotal").textContent = fmtSec(m.duration); }
+        if (typeof m.pos === "number") { TRACKS[trackIdx].pos = m.pos; document.getElementById("timeElapsed").textContent = fmtSec(m.pos); }
+        if (typeof m.playing === "boolean") { isPlaying = m.playing; renderMedia(); }
       } catch (_) {}
     };
 
@@ -3146,6 +3152,39 @@
       try { window.AndroidCockpit.checkForUpdates(prefs.updateRepo || "microponky-lgtm/Car-Cockpit", APP_VERSION); } catch (_) {}
     }, 5000);
   }
+
+
+  /* ---------------- LIVE KEYLESS OPEN-METEO WEATHER & AQI ---------------- */
+  let liveWeather = { temp: 14, aqi: 218, pm25: 138 };
+  async function refreshWeatherAqi() {
+    try {
+      const lat = Number(prefs.homeLat) || 28.4595, lng = Number(prefs.homeLng) || 77.0266;
+      const [wRes, aRes] = await Promise.all([
+        fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m`, { cache: "no-store" }),
+        fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi,pm2_5`, { cache: "no-store" })
+      ]);
+      if (wRes.ok) {
+        const w = await wRes.json();
+        if (w.current && typeof w.current.temperature_2m === "number") liveWeather.temp = Math.round(w.current.temperature_2m);
+      }
+      if (aRes.ok) {
+        const a = await aRes.json();
+        if (a.current && typeof a.current.us_aqi === "number") liveWeather.aqi = Math.round(a.current.us_aqi);
+        if (a.current && typeof a.current.pm2_5 === "number") liveWeather.pm25 = Math.round(a.current.pm2_5);
+      }
+      const wCard = document.getElementById("cardWeather");
+      if (wCard) {
+        const mainEl = wCard.querySelector(".stat-main");
+        const subEl = wCard.querySelector(".stat-sub");
+        const poor = liveWeather.aqi >= 150;
+        wCard.classList.toggle("alert", poor);
+        if (mainEl) mainEl.textContent = `${liveWeather.temp}°C · ${liveWeather.aqi}`;
+        if (subEl) subEl.textContent = poor ? "AQI Poor · Recirculate" : (liveWeather.aqi >= 100 ? "AQI Moderate" : "Air Quality Good");
+      }
+    } catch (_) {}
+  }
+  refreshWeatherAqi();
+  setInterval(refreshWeatherAqi, 600000);
 
   /* ---------------- INIT ---------------- */
   applyPrefs();

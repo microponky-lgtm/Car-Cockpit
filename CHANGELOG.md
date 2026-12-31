@@ -2,15 +2,20 @@
 
 All notable changes to **Car-Cockpit** are documented in this file.
 
+## [v1.0.2] - 2026-12-31
+### Fixed & Added
+- **Fixed Left-Rail `Car` Exit Button**: No longer blanks out the active view when tapped.
+- **Real-Time Song Sync**: Added live `MediaController.Callback` for instant track title, artist, and duration updates across music apps, and disabled demo track overrides inside the APK.
+- **Full-Bleed Adaptive App Icon**: Replaced padded icon with a crisp dark obsidian Android Adaptive Icon (no white square border).
+- **Stabilized Map `Home` / `Work` Hold**: Tracks live GPS separately from map target and pauses auto-recenter for 15s after tapping `Home` or `Work`.
+- **Cleaner `EV` App Filter**: Removed non-EV shopping/utility apps from the `EV` filter tab and added lazy icon loading for instant scrolling with 200+ apps.
+- **Live Weather & AQI**: Automatically fetches real-time temperature, US AQI, and PM2.5 via keyless Open-Meteo and removed hardcoded city text from the clock card.
+
 ## [v1.0.1] - 2026-12-31
 ### Improved & Fixed
-- **60fps Head-Unit Responsiveness**: Switched default surface to zero-blur Solid Matte (optional Frosted Glass toggle in Settings), moved map puck to on-demand animation, and enabled smooth touch-momentum scrolling.
-- **1-Tap Car Button on Left Rail**: Jump directly back to factory Tata Harman infotainment from any screen.
-- **Fixed AutoKit Launch**: Dynamically resolves the installed AutoKit package via Android `PackageManager`.
-- **Real Android 10 RAM Cleaner**: Clears all non-whitelisted background apps (keeping AutoKit, Car, Music, Spotify, Equalizer, and Treel alive) and reports exact apps cleaned + MB freed.
-- **Anti-Jitter Stabilized GPS**: Filters noisy >60m fixes and adds a 24m parked deadzone so the blue location puck stays rock-solid when parked.
-- **Enhanced Song Sync & Treel BLE Diagnostics**: Reads active media sessions (`BT Music`, `Music`, `Spotify`, `YT Music`) + adds live BLE scan diagnostics and 1-tap Song Sync permission button in Settings.
-- **Custom App Icon**: Added obsidian & bronze cockpit gauge launcher icon.
+- **60fps Head-Unit Responsiveness**: Switched default surface to zero-blur Solid Matte, on-demand map animation, and smooth touch-momentum scrolling.
+- **1-Tap Car Button & Dynamic AutoKit Launch**: Added factory infotainment exit and dynamic `PackageManager` AutoKit resolution.
+- **Real Android 10 RAM Cleaner & Treel BLE Diagnostics**: Whitelisted background app trim and live BLE scan status reporting.
 
 ## [v1.0.0] - 2026-12-30
 ### Added

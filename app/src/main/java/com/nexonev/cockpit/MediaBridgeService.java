@@ -20,52 +20,93 @@ import java.util.List;
 public class MediaBridgeService extends NotificationListenerService {
 
     private static WeakReference<WebView> webViewRef;
+    private MediaController activeController;
 
     public static void attachWebView(WebView wv) {
         webViewRef = new WeakReference<>(wv);
     }
 
+    private final MediaController.Callback mediaCallback = new MediaController.Callback() {
+        @Override
+        public void onMetadataChanged(MediaMetadata metadata) {
+            emitFromController(activeController);
+        }
+
+        @Override
+        public void onPlaybackStateChanged(PlaybackState state) {
+            emitFromController(activeController);
+        }
+    };
+
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
-        pollActiveSessions();
+        bindActiveSession();
     }
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        pollActiveSessions();
+        bindActiveSession();
         if (sbn == null || sbn.getNotification() == null) return;
         Bundle extras = sbn.getNotification().extras;
         if (extras == null) return;
-        if (sbn.getNotification().category != null && sbn.getNotification().category.equals(Notification.CATEGORY_TRANSPORT)) {
+        if (Notification.CATEGORY_TRANSPORT.equals(sbn.getNotification().category)) {
             CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
             CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
-            if (title != null) pushMedia(title.toString(), text != null ? text.toString() : "", true);
+            if (title != null && title.length() > 0) {
+                pushMedia(title.toString(), text != null ? text.toString() : "", true, 0, 0);
+            }
         }
     }
 
-    private void pollActiveSessions() {
+    private void bindActiveSession() {
         try {
             MediaSessionManager msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (msm == null) return;
             List<MediaController> ctrls = msm.getActiveSessions(new ComponentName(this, MediaBridgeService.class));
+            if (ctrls == null || ctrls.isEmpty()) return;
+
+            MediaController chosen = ctrls.get(0);
             for (MediaController mc : ctrls) {
-                MediaMetadata meta = mc.getMetadata();
-                PlaybackState st = mc.getPlaybackState();
-                if (meta != null) {
-                    String title = meta.getString(MediaMetadata.METADATA_KEY_TITLE);
-                    String artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST);
-                    if (title != null && !title.isEmpty()) {
-                        boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
-                        pushMedia(title, artist != null ? artist : "", playing);
-                        return;
-                    }
+                PlaybackState ps = mc.getPlaybackState();
+                if (ps != null && ps.getState() == PlaybackState.STATE_PLAYING) {
+                    chosen = mc;
+                    break;
                 }
+            }
+            if (activeController != chosen) {
+                if (activeController != null) {
+                    try { activeController.unregisterCallback(mediaCallback); } catch (Exception ignored) {}
+                }
+                activeController = chosen;
+                activeController.registerCallback(mediaCallback);
+            }
+            emitFromController(activeController);
+        } catch (Exception ignored) {}
+    }
+
+    private void emitFromController(MediaController mc) {
+        if (mc == null) return;
+        try {
+            MediaMetadata meta = mc.getMetadata();
+            PlaybackState st = mc.getPlaybackState();
+            if (meta == null) return;
+            String title = meta.getString(MediaMetadata.METADATA_KEY_TITLE);
+            String artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST);
+            long durMs = meta.getLong(MediaMetadata.METADATA_KEY_DURATION);
+            long posMs = st != null ? st.getPosition() : 0;
+            boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
+            if (title != null && !title.isEmpty()) {
+                pushMedia(title, artist != null ? artist : "", playing, (int)(durMs / 1000), (int)(posMs / 1000));
             }
         } catch (Exception ignored) {}
     }
 
     public static void pushMedia(String title, String artist, boolean playing) {
+        pushMedia(title, artist, playing, 0, 0);
+    }
+
+    public static void pushMedia(String title, String artist, boolean playing, int durationSec, int posSec) {
         WebView wv = webViewRef != null ? webViewRef.get() : null;
         if (wv == null) return;
         try {
@@ -73,8 +114,18 @@ public class MediaBridgeService extends NotificationListenerService {
             obj.put("title", title);
             obj.put("artist", artist);
             obj.put("playing", playing);
+            if (durationSec > 0) obj.put("duration", durationSec);
+            if (posSec >= 0) obj.put("pos", posSec);
             String payload = JSONObject.quote(obj.toString());
             wv.post(() -> wv.evaluateJavascript("window.onNativeMediaUpdate && window.onNativeMediaUpdate(" + payload + ");", null));
         } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onDestroy() {
+        if (activeController != null) {
+            try { activeController.unregisterCallback(mediaCallback); } catch (Exception ignored) {}
+        }
+        super.onDestroy();
     }
 }
