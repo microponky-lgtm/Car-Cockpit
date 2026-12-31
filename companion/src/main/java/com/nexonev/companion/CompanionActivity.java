@@ -189,7 +189,7 @@ public class CompanionActivity extends Activity {
         logo.setImageResource(R.drawable.ic_launcher_foreground);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setPadding(dp(2), dp(2), dp(2), dp(2));
-        logo.setBackground(roundRect(Color.parseColor("#081312"), Color.parseColor("#2A3E3B"), 13));
+        logo.setBackground(roundRect(Color.parseColor("#0A171F"), Color.parseColor("#233C4B"), 13));
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(dp(46), dp(46));
         logo.setLayoutParams(llp);
         header.addView(logo);
@@ -475,24 +475,41 @@ public class CompanionActivity extends Activity {
 
     private void buildStyleCard(LinearLayout root) {
         LinearLayout card = makeCard(root, "CAR DISPLAY, ACCENT & VOICE");
-        addCycleRow(card, "Car Accent Color", "accent_mode",
+        int[] accentSwatches = new int[]{
+                Color.parseColor("#C89B54"),
+                Color.parseColor("#2DD4BF"),
+                Color.parseColor("#94A3B8"),
+                Color.parseColor("#E05A5A"),
+                Color.parseColor("#34D399")
+        };
+        addObsidianDropdownRow(card, "Car Accent Color", "accent_mode",
                 new String[]{"bronze", "teal", "silver", "crimson", "emerald"},
-                new String[]{"Starlight Bronze", "EV Teal", "Platinum Silver", "Crimson Sport", "Eco Emerald"});
-        addCycleRow(card, "Voice Assistant", "voice_mode",
+                new String[]{"Starlight Bronze", "EV Teal", "Platinum Silver", "Crimson Sport", "Eco Emerald"},
+                accentSwatches);
+        addObsidianDropdownRow(card, "Voice Assistant", "voice_mode",
                 new String[]{"clara", "meera", "jarvis", "rohan"},
-                new String[]{"Clara (Warm)", "Meera (Indian EN)", "Jarvis (Deep)", "Rohan (Crisp)"});
-        addCycleRow(card, "Theme Mode", "theme_mode",
-                new String[]{"auto", "dark", "light"},
-                new String[]{"Auto (Time)", "Night Obsidian", "Daylight"});
-        addCycleRow(card, "Surface Style", "glass_mode",
+                new String[]{"Clara (Warm)", "Meera (Indian EN)", "Jarvis (Deep)", "Rohan (Crisp)"},
+                null);
+        addObsidianDropdownRow(card, "Spoken Welcome Wishes", "spoken_wishes",
                 new String[]{"off", "on"},
-                new String[]{"Solid Matte (Fastest)", "Frosted Glass"});
-        addCycleRow(card, "Car Headlights", "headlights_mode",
+                new String[]{"Time-Neutral (Welcome)", "Morning / Afternoon / Evening"},
+                null);
+        addObsidianDropdownRow(card, "Theme Mode", "theme_mode",
+                new String[]{"auto", "dark", "light"},
+                new String[]{"Auto (Time)", "Night Obsidian", "Daylight"},
+                null);
+        addObsidianDropdownRow(card, "Surface Style", "glass_mode",
+                new String[]{"off", "on"},
+                new String[]{"Solid Matte (Fastest)", "Frosted Glass"},
+                null);
+        addObsidianDropdownRow(card, "Car Headlights", "headlights_mode",
                 new String[]{"auto", "on", "off"},
-                new String[]{"Auto (Night)", "Always On", "Off"});
-        addCycleRow(card, "RAM Button", "ram_mode",
+                new String[]{"Auto (Night)", "Always On", "Off"},
+                null);
+        addObsidianDropdownRow(card, "RAM Button", "ram_mode",
                 new String[]{"list", "onetap"},
-                new String[]{"Interactive List", "1-Tap Clean"});
+                new String[]{"Interactive List", "1-Tap Clean"},
+                null);
 
         carPhotoTxt = new TextView(this);
         carPhotoTxt.setText(sp.getString("custom_car_b64", "").isEmpty()
@@ -987,19 +1004,160 @@ public class CompanionActivity extends Activity {
         }
     }
 
-    private void addCycleRow(LinearLayout parent, String title, String key, String[] vals, String[] labels) {
+    private GradientDrawable circleSwatch(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        d.setStroke(dp(1), Color.parseColor("#44FFFFFF"));
+        return d;
+    }
+
+    private void addObsidianDropdownRow(LinearLayout parent, String title, String key, String[] vals, String[] labels, int[] swatches) {
         String cur = sp.getString(key, vals[0]);
         int idx = 0;
         for (int i = 0; i < vals.length; i++) if (vals[i].equals(cur)) idx = i;
         final int[] curIdx = {idx};
-        Button b = makeBtn(title + ":  " + labels[idx] + "  ↻", C_ELEVATED, C_TEXT_PRI, null);
-        b.setOnClickListener(v -> {
-            curIdx[0] = (curIdx[0] + 1) % vals.length;
-            sp.edit().putString(key, vals[curIdx[0]]).putLong("config_ver", sp.getLong("config_ver", 0L) + 1L).apply();
-            b.setText(title + ":  " + labels[curIdx[0]] + "  ↻");
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(13), dp(10), dp(13), dp(10));
+        row.setBackground(roundRect(C_ELEVATED, C_BORDER, 11));
+        row.setClickable(true);
+        row.setFocusable(true);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.setMargins(0, dp(4), 0, dp(4));
+        row.setLayoutParams(rlp);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvLbl = new TextView(this);
+        tvLbl.setText(title.toUpperCase(Locale.US));
+        tvLbl.setTextColor(C_TEXT_SEC);
+        tvLbl.setTextSize(10f);
+        tvLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        tvLbl.setLetterSpacing(0.06f);
+        left.addView(tvLbl);
+
+        LinearLayout valLine = new LinearLayout(this);
+        valLine.setOrientation(LinearLayout.HORIZONTAL);
+        valLine.setGravity(Gravity.CENTER_VERTICAL);
+        valLine.setPadding(0, dp(2), 0, 0);
+
+        final View swatchDot = swatches != null ? new View(this) : null;
+        if (swatchDot != null) {
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(10), dp(10));
+            slp.setMargins(0, 0, dp(8), 0);
+            swatchDot.setLayoutParams(slp);
+            swatchDot.setBackground(circleSwatch(swatches[idx]));
+            valLine.addView(swatchDot);
+        }
+
+        final TextView tvVal = new TextView(this);
+        tvVal.setText(labels[idx]);
+        tvVal.setTextColor(C_TEXT_PRI);
+        tvVal.setTextSize(13.5f);
+        tvVal.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        valLine.addView(tvVal);
+
+        left.addView(valLine);
+        row.addView(left);
+
+        TextView chev = new TextView(this);
+        chev.setText("▾");
+        chev.setTextColor(C_TEXT_SEC);
+        chev.setTextSize(14f);
+        chev.setPadding(dp(8), 0, 0, 0);
+        row.addView(chev);
+
+        row.setOnClickListener(v -> showObsidianSelectDialog(title, labels, swatches, curIdx[0], picked -> {
+            curIdx[0] = picked;
+            tvVal.setText(labels[picked]);
+            if (swatchDot != null && swatches != null) swatchDot.setBackground(circleSwatch(swatches[picked]));
+            sp.edit().putString(key, vals[picked]).putLong("config_ver", sp.getLong("config_ver", 0L) + 1L).apply();
             CompanionRelayService.notifyConfigChanged();
-        });
-        parent.addView(b);
+        }));
+        parent.addView(row);
+    }
+
+    private interface SelectCallback { void onPick(int index); }
+
+    private void showObsidianSelectDialog(String title, String[] labels, int[] swatches, int activeIdx, SelectCallback cb) {
+        if (isFinishing() || isDestroyed()) return;
+        Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dlg.setCancelable(true);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(18), dp(18), dp(14));
+        card.setBackground(roundRect(C_DIALOG, C_BORDER_DLG, 20));
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(C_TEXT_PRI);
+        tvTitle.setTextSize(15.5f);
+        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvTitle.setPadding(dp(2), 0, 0, dp(12));
+        card.addView(tvTitle);
+
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            boolean active = (i == activeIdx);
+            LinearLayout opt = new LinearLayout(this);
+            opt.setOrientation(LinearLayout.HORIZONTAL);
+            opt.setGravity(Gravity.CENTER_VERTICAL);
+            opt.setMinimumHeight(dp(46));
+            opt.setPadding(dp(14), dp(8), dp(14), dp(8));
+            opt.setBackground(active
+                    ? roundRect(Color.parseColor("#1B2330"), C_BRONZE, 11)
+                    : roundRect(Color.TRANSPARENT, Color.parseColor("#1E2633"), 11));
+            opt.setClickable(true);
+            opt.setFocusable(true);
+            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            olp.setMargins(0, 0, 0, dp(7));
+            opt.setLayoutParams(olp);
+
+            if (swatches != null) {
+                View dot = new View(this);
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(10), dp(10));
+                dlp.setMargins(0, 0, dp(10), 0);
+                dot.setLayoutParams(dlp);
+                dot.setBackground(circleSwatch(swatches[i]));
+                opt.addView(dot);
+            }
+
+            TextView tvOpt = new TextView(this);
+            tvOpt.setText(labels[i]);
+            tvOpt.setTextColor(active ? C_TEXT_PRI : Color.parseColor("#CBD5E1"));
+            tvOpt.setTextSize(13.5f);
+            tvOpt.setTypeface(active ? Typeface.create("sans-serif-medium", Typeface.BOLD) : Typeface.DEFAULT);
+            tvOpt.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            opt.addView(tvOpt);
+
+            if (active) {
+                TextView chk = new TextView(this);
+                chk.setText("✓");
+                chk.setTextColor(C_BRONZE);
+                chk.setTextSize(15f);
+                chk.setTypeface(Typeface.DEFAULT_BOLD);
+                opt.addView(chk);
+            }
+
+            opt.setOnClickListener(v -> {
+                if (cb != null) cb.onPick(idx);
+                dlg.dismiss();
+            });
+            card.addView(opt);
+        }
+
+        dlg.setContentView(card);
+        configureDialogWindow(dlg);
+        dlg.show();
     }
 
     @Override

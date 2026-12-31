@@ -1558,36 +1558,41 @@
 .radar-shell { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
 .radar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .radar-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.radar-chip {
-  height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--surface-2); color: var(--text-dim); font-size: 12px; font-weight: 600;
-  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
+.ev-ico {
+  display: inline-block; width: 13.5px; height: 13.5px; flex-shrink: 0; opacity: 0.9;
 }
-.radar-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.radar-chip {
+  height: 33px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-strong);
+  background: var(--bg-card-2); color: var(--text-secondary); font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.radar-chip.active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.radar-chip.is-muted { opacity: 0.48; }
 .radar-actions { display: flex; align-items: center; gap: 6px; }
 .radar-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
   overflow-y: auto; padding-right: 2px; flex: 1; min-height: 0;
 }
 .radar-card {
-  contain: layout style; background: var(--surface-1); border: 1px solid var(--border);
+  contain: layout style; background: var(--bg-card-solid); border: 1px solid var(--border-hairline);
   border-radius: 14px; padding: 11px 13px; display: flex; align-items: center;
   justify-content: space-between; gap: 10px; min-height: 68px;
 }
-.radar-card-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
-.radar-name { font-size: 13.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.radar-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-dim); }
-.radar-pill { padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim); }
-.radar-pill.dc { background: rgba(200,155,84,0.16); border-color: rgba(200,155,84,0.45); color: var(--accent); }
-.radar-pill.free { background: rgba(52,211,153,0.15); border-color: rgba(52,211,153,0.45); color: #34d399; }
+.radar-card-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.radar-name { font-size: 13.5px; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radar-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-secondary); }
+.radar-pill { padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: var(--bg-card-2); border: 1px solid var(--border-hairline); color: var(--text-secondary); }
+.radar-pill.dc { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.radar-pill.free { background: var(--ok-card); border-color: var(--ok-border); color: var(--ok); }
 .radar-nav-btn {
-  height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--accent);
+  height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--accent-border);
   background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700;
-  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; flex-shrink: 0;
 }
 .radar-empty {
-  grid-column: 1 / -1; text-align: center; padding: 28px 16px; color: var(--text-dim);
-  font-size: 13px; background: var(--surface-1); border: 1px dashed var(--border); border-radius: 14px;
+  grid-column: 1 / -1; text-align: center; padding: 28px 16px; color: var(--text-secondary);
+  font-size: 13px; background: var(--bg-card-solid); border: 1px dashed var(--border-strong); border-radius: 14px;
 }
 /* CleanYourTV-Style Update Modal */
 .upd-modal-backdrop {
@@ -1988,13 +1993,13 @@
             <div class="radar-toolbar">
               <div class="radar-filters">
                 <button class="radar-chip active" data-rfilter="all" type="button">All</button>
-                <button class="radar-chip" data-rfilter="dc" type="button">⚡ DC Fast</button>
-                <button class="radar-chip" data-rfilter="free" type="button">● Free Now</button>
-                <span class="vm-host-pill tabular" id="vmHostPill">Native OSM Radar</span>
+                <button class="radar-chip" data-rfilter="dc" type="button"><svg class="ev-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>DC Fast</button>
+                <button class="radar-chip" id="btnRadarFree" data-rfilter="free" type="button"><svg class="ev-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/></svg>Free Now</button>
+                <span class="vm-host-pill tabular" id="vmHostPill">EV Radar</span>
               </div>
               <div class="radar-actions">
-                <button class="radar-chip" id="btnRadarRefresh" type="button">↻ Refresh</button>
-                <a class="radar-chip" id="vmLaunchLink" href="" target="_blank" rel="noopener noreferrer" style="display:none;text-decoration:none;">Open Web ↗</a>
+                <button class="radar-chip" id="btnRadarRefresh" type="button"><svg class="ev-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>Refresh</button>
+                <a class="radar-chip" id="vmLaunchLink" href="" target="_blank" rel="noopener noreferrer" style="display:none;text-decoration:none;">Web<svg class="ev-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/></svg></a>
                 <button class="radar-chip" id="btnEditRadarUrl" type="button">URL</button>
               </div>
             </div>
@@ -2146,7 +2151,7 @@
 
   const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
   const DEFAULT_PREFS = {
-    theme: "dark", themeMode: "auto", headlightsMode: "auto", glass: "off", accent: "bronze", size: "auto", ramCleanMode: "list", driverName: "Driver", greetingLine: "All systems ready. Let's drive!", voiceProfile: "clara", carName: "Nexon EV Max", carEdition: "Jet Edition", welcomeOn: true, chimeOn: true, vizOn: true, clock24h: false, tpmsWarnPsi: 32, tpmsMinPsi: 32, tpmsMaxPsi: 38, updateRepo: "microponky-lgtm/Car-Cockpit", homeLabel: "Home", homeLat: 28.4595, homeLng: 77.0266, workLabel: "Work", workLat: 28.4949, workLng: 77.0897, chargerUrl: "", radarUrl: "", treelMap: { fl: "S1", fr: "S2", rl: "S3", rr: "S4", boot: "S5" }, customCar: ""
+    theme: "dark", themeMode: "auto", headlightsMode: "auto", glass: "off", accent: "bronze", size: "auto", ramCleanMode: "list", driverName: "Driver", greetingLine: "All systems ready. Let's drive!", spokenWishes: "off", voiceProfile: "clara", carName: "Nexon EV Max", carEdition: "Jet Edition", welcomeOn: true, chimeOn: true, vizOn: true, clock24h: false, tpmsWarnPsi: 32, tpmsMinPsi: 32, tpmsMaxPsi: 38, updateRepo: "microponky-lgtm/Car-Cockpit", homeLabel: "Home", homeLat: 28.4595, homeLng: 77.0266, workLabel: "Work", workLat: 28.4949, workLng: 77.0897, chargerUrl: "", radarUrl: "", treelMap: { fl: "S1", fr: "S2", rl: "S3", rr: "S4", boot: "S5" }, customCar: ""
   };
   let prefs = {
     theme: "dark",
@@ -2297,7 +2302,13 @@
     };
     const baseVoice = ["clara","meera","jarvis","rohan"].includes(prefs.voiceProfile) ? prefs.voiceProfile : "clara";
     const nm = (prefs.driverName || "").trim().toLowerCase();
-    const clipKey = (nm === "himanshu") ? `${baseVoice}_himanshu` : `${baseVoice}_generic`;
+    let clipKey = (nm === "himanshu") ? `${baseVoice}_himanshu` : `${baseVoice}_generic`;
+    if (prefs.spokenWishes === "on") {
+      const hr = new Date().getHours();
+      const tod = (hr >= 5 && hr < 12) ? "morning" : (hr >= 12 && hr < 17) ? "afternoon" : "evening";
+      const todVoice = (baseVoice === "jarvis" || baseVoice === "rohan") ? "jarvis" : "clara";
+      clipKey = `${todVoice}_${tod}`;
+    }
 
     // On Android APK, use native MediaPlayer + AudioFocus (works on cold boot & never overlaps Android Auto music!)
     if (window.AndroidCockpit && window.AndroidCockpit.playWelcomeVoice) {
@@ -2890,6 +2901,7 @@
         <div class="set-btn-row" style="margin-top:4px;">
           <button class="set-chip ${prefs.welcomeOn ? "active" : ""}" id="btnToggleWelcome">Intro: ${prefs.welcomeOn ? "On" : "Off"}</button>
           <button class="set-chip ${prefs.chimeOn ? "active" : ""}" id="btnToggleChime">Chime: ${prefs.chimeOn ? "On" : "Off"}</button>
+          <button class="set-chip ${prefs.spokenWishes === "on" ? "active" : ""}" id="btnToggleSpokenWishes">Spoken Wishes: ${prefs.spokenWishes === "on" ? "On" : "Off"}</button>
           <button class="set-chip" id="btnTestVoice">Test Voice</button>
           <button class="set-chip active" id="btnReplayWelcome">Replay Welcome ▶</button>
         </div>
@@ -3078,6 +3090,9 @@
     });
     document.getElementById("btnToggleChime").addEventListener("click", () => {
       prefs.chimeOn = !prefs.chimeOn; savePrefs(); openLauncherSettings();
+    });
+    document.getElementById("btnToggleSpokenWishes").addEventListener("click", () => {
+      prefs.spokenWishes = prefs.spokenWishes === "on" ? "off" : "on"; savePrefs(); openLauncherSettings();
     });
     document.getElementById("btnReplayWelcome").addEventListener("click", () => {
       window._allowColdBootVoice = true;
@@ -4240,8 +4255,8 @@
     if (typeof syncNativeRam === "function") syncNativeRam();
   };
 
-  // ─── v1.0.11 LIGHTWEIGHT NATIVE IN-APP EV RADAR (ZERO HEAVY WEBVIEW) ─────
-  const RADAR_CACHE_KEY = "cc_radar_cache_v11";
+  // ─── v1.0.12 LIGHTWEIGHT NATIVE IN-APP EV RADAR (CORS-FREE + 3-TIER LIVE) ─
+  const RADAR_CACHE_KEY = "cc_radar_cache_v12";
   let radarFilter = "all";
   let radarStations = [];
   let lastRadarDirectFetch = 0;
@@ -4260,23 +4275,138 @@
     return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
   }
 
+  function isDcText(s) {
+    const t = String(s || "").toLowerCase();
+    if (!t || t.includes("lev_dc") || t.includes("lev dc")) return false;
+    return t.includes("ccs") || t.includes("chademo") || t.includes("supercharger") || t.includes("bharat_dc") || /\bdc\b/.test(t);
+  }
+
+  function parseUniversalRadarPayload(rawJson, refLat, refLng) {
+    let payload;
+    try { payload = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson; } catch (_) { return []; }
+    let arr = Array.isArray(payload) ? payload : null;
+    if (!arr && payload && typeof payload === "object") {
+      for (const k of ["stations", "chargers", "markers", "data", "results", "items"]) {
+        if (Array.isArray(payload[k])) { arr = payload[k]; break; }
+      }
+      if (!arr && payload.data && typeof payload.data === "object") {
+        for (const k of ["stations", "chargers", "items", "results"]) {
+          if (Array.isArray(payload.data[k])) { arr = payload.data[k]; break; }
+        }
+      }
+    }
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    for (const it of arr) {
+      if (!it || typeof it !== "object") continue;
+      if (Array.isArray(it.vehicle_classes) && it.vehicle_classes.length && !it.vehicle_classes.some(v => String(v).toLowerCase() === "car")) continue;
+      const sLat = Number(it.lat ?? it.latitude);
+      const sLng = Number(it.lng ?? it.lon ?? it.longitude);
+      if (!Number.isFinite(sLat) || !Number.isFinite(sLng) || Math.abs(sLat) > 90) continue;
+
+      const brand = String(it.brand || it.cpo || it.operator || it.network || it.provider || "").trim().slice(0, 28);
+      const addr = String(it.address || it.city || "").trim();
+      const rawName = String(it.name || it.stationName || it.title || "").trim();
+      const name = (rawName || (brand && addr ? `${brand} · ${addr.split(",")[0].trim()}` : (brand || addr || "EV Station"))).slice(0, 56);
+
+      let kw = Number(it.kw ?? it.maxKw ?? it.max_kw ?? it.max_power_kw ?? it.power_kw ?? it.power);
+      if (!Number.isFinite(kw) || kw <= 0) kw = null;
+      let free = it.free ?? it.available ?? it.availableGuns ?? it.free_guns ?? it.available_count;
+      free = (free !== null && free !== undefined && free !== "" && Number.isFinite(Number(free))) ? Number(free) : null;
+      let total = it.total ?? it.totalGuns ?? it.total_guns ?? it.capacity ?? it.total_connectors ?? it.total_chargers;
+      total = (total !== null && total !== undefined && total !== "" && Number.isFinite(Number(total))) ? Number(total) : null;
+      let dc = (typeof it.dc === "boolean" ? it.dc : (typeof it.isDc === "boolean" ? it.isDc : false))
+        || (kw !== null && kw >= 20) || isDcText(it.type) || isDcText(it.charger_type) || isDcText(it.connectorType) || isDcText(name);
+
+      const units = Array.isArray(it.guns) ? it.guns : (Array.isArray(it.connectors) ? it.connectors : null);
+      if (units && units.length) {
+        let uFree = 0, sawStatus = false, uMax = 0;
+        for (const g of units) {
+          if (!g || typeof g !== "object") continue;
+          const gKw = Number(g.kw ?? g.power_kw ?? g.maxKw ?? g.power);
+          if (Number.isFinite(gKw) && gKw > uMax) uMax = gKw;
+          if (isDcText(g.type) || isDcText(g.standard) || (Number.isFinite(gKw) && gKw >= 20)) dc = true;
+          const st = String(g.status ?? g.state ?? "").toLowerCase();
+          if (g.available === true || g.free === true || st === "available" || st === "free" || st === "idle") { uFree++; sawStatus = true; }
+          else if (g.available === false || g.free === false || st === "charging" || st === "occupied" || st === "busy" || st === "offline") { sawStatus = true; }
+        }
+        if (kw === null && uMax > 0) kw = Math.round(uMax);
+        if (total === null) total = units.length;
+        if (free === null && sawStatus) free = uFree;
+      }
+      if (Array.isArray(it.chargers) && it.chargers.length) {
+        let cTotal = 0, cMax = 0;
+        for (const ch of it.chargers) {
+          if (!ch || typeof ch !== "object") continue;
+          cTotal += Number(ch.count) || 1;
+          const cKw = Number(ch.charger_kw ?? ch.kw ?? ch.power_kw);
+          if (Number.isFinite(cKw) && cKw > cMax) cMax = cKw;
+          if (isDcText(ch.type_raw) && (!Number.isFinite(cKw) || cKw >= 15)) dc = true;
+        }
+        if (kw === null && cMax > 0) kw = Math.round(cMax);
+        if (total === null && cTotal > 0) total = cTotal;
+      }
+
+      const prRaw = it.price ?? it.tariff ?? it.pricePerKwh ?? it.rate ?? it.price_per_unit;
+      const price = (prRaw !== null && prRaw !== undefined && prRaw !== "" && Number.isFinite(Number(prRaw))) ? Number(prRaw) : null;
+      const distKm = Number.isFinite(Number(it.distance_km ?? it.distanceKm ?? it.distKm))
+        ? Math.round(Number(it.distance_km ?? it.distanceKm ?? it.distKm) * 10) / 10
+        : haversineKm(refLat, refLng, sLat, sLng);
+
+      out.push({ name, brand, lat: sLat, lng: sLng, kw: kw ? Math.round(kw) : null, free, total, price, dc, distKm });
+    }
+    return out.sort((a, b) => a.distKm - b.distKm).slice(0, 18);
+  }
+
+  function fetchBridgeOrWeb(url) {
+    if (window.AndroidCockpit && typeof window.AndroidCockpit.fetchRadarJson === "function") {
+      try {
+        const raw = window.AndroidCockpit.fetchRadarJson(url);
+        if (raw && (raw.startsWith("{") || raw.startsWith("["))) return Promise.resolve(raw);
+      } catch (_) {}
+    }
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 6500);
+    return fetch(url, { signal: ctrl.signal })
+      .then(r => { clearTimeout(tid); return r.ok ? r.text() : ""; })
+      .catch(() => { clearTimeout(tid); return ""; });
+  }
+
   function renderNativeRadar() {
     const grid = document.getElementById("radarGrid");
     const pill = document.getElementById("vmHostPill");
+    const freeBtn = document.getElementById("btnRadarFree");
     if (!grid) return;
     if (pill && window._radarSourceLabel) pill.textContent = window._radarSourceLabel;
+
+    const hasLiveStatus = radarStations.some(s => typeof s.free === "number");
+    if (freeBtn) freeBtn.classList.toggle("is-muted", radarStations.length > 0 && !hasLiveStatus);
+
+    // Keep header subtitle synced when EV Radar subview is active
+    const subEl = document.getElementById("chargersSub");
+    const vmSub = document.getElementById("sub-voltmap");
+    if (subEl && vmSub && vmSub.classList.contains("active")) {
+      const dcCount = radarStations.filter(s => s.dc).length;
+      subEl.textContent = radarStations.length
+        ? `${radarStations.length} stations nearby · ${dcCount} DC Fast`
+        : "Tap Refresh to scan nearby EV chargers";
+    }
 
     let list = radarStations.slice();
     if (radarFilter === "dc") list = list.filter(s => s.dc);
     else if (radarFilter === "free") list = list.filter(s => typeof s.free === "number" && s.free > 0);
 
     if (!list.length) {
-      grid.innerHTML = `<div class="radar-empty">${radarStations.length ? "No stations match this filter." : "Tap Refresh to load nearby EV chargers (or connect Companion for offline relay)."}</div>`;
+      const msg = (radarFilter === "free" && radarStations.length && !hasLiveStatus)
+        ? "Live gun availability requires a live EV Radar API (showing directory stations under All / DC Fast)."
+        : (radarStations.length ? "No stations match this filter." : "Tap Refresh to load nearby EV chargers.");
+      grid.innerHTML = `<div class="radar-empty">${escHtml(msg)}</div>`;
       return;
     }
 
+    const navSvg = '<svg class="ev-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>';
     const frag = document.createDocumentFragment();
-    list.slice(0, 15).forEach(s => {
+    list.slice(0, 18).forEach(s => {
       const card = document.createElement("div");
       card.className = "radar-card";
       const kwHtml = s.kw ? `<span class="radar-pill ${s.dc ? "dc" : ""}">${escHtml(String(s.kw))} kW ${s.dc ? "DC" : "AC"}</span>` : (s.dc ? `<span class="radar-pill dc">DC Fast</span>` : `<span class="radar-pill">EV Charger</span>`);
@@ -4285,14 +4415,14 @@
         : (typeof s.total === "number" ? `<span class="radar-pill">${escHtml(String(s.total))} Bays</span>` : "");
       const brandHtml = s.brand ? `<span>${escHtml(s.brand)}</span>` : "";
       const distHtml = typeof s.distKm === "number" ? `<span class="tabular">${escHtml(s.distKm.toFixed(1))} km</span>` : "";
-      const priceHtml = typeof s.price === "number" ? `<span class="tabular">₹${escHtml(String(s.price))}/kWh</span>` : "";
+      const priceHtml = typeof s.price === "number" ? `<span class="tabular">₹${escHtml(String(s.price))}/u</span>` : "";
 
       card.innerHTML = `
         <div class="radar-card-main">
           <div class="radar-name">${escHtml(s.name || "EV Charging Station")}</div>
           <div class="radar-meta">${kwHtml}${freeHtml}${distHtml}${brandHtml}${priceHtml}</div>
         </div>
-        <button class="radar-nav-btn" type="button">Go ▸</button>`;
+        <button class="radar-nav-btn" type="button">${navSvg}Go</button>`;
       card.querySelector(".radar-nav-btn").addEventListener("click", () => {
         if (window.AndroidCockpit && window.AndroidCockpit.openNavigation) {
           window.AndroidCockpit.openNavigation(Number(s.lat), Number(s.lng), String(s.name || "EV Charger"));
@@ -4317,10 +4447,10 @@
     const pill = document.getElementById("vmHostPill");
     if (pill) pill.textContent = "Scanning...";
 
-    let parsed = null;
-    let srcLabel = "Native OSM";
+    let parsed = [];
+    let srcLabel = "EV Radar";
 
-    // Source A: Custom Radar URL (<origin>/api/chargers?lat=...&lng=...)
+    // Tier 1: User-configured Custom Radar URL (CORS-free via Java bridge)
     const customRaw = (prefs.radarUrl || "").trim();
     if (customRaw.startsWith("https://")) {
       try {
@@ -4328,51 +4458,33 @@
         const apiUrl = (u.pathname.endsWith(".json") || u.pathname.includes("/api/"))
           ? customRaw
           : `${u.origin}/api/chargers?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`;
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 5500);
-        const res = await fetch(apiUrl, { signal: ctrl.signal });
-        clearTimeout(tid);
-        const ct = (res.headers.get("content-type") || "").toLowerCase();
-        if (res.ok && ct.includes("json")) {
-          const data = await res.json();
-          const arr = Array.isArray(data) ? data : (data.stations || data.chargers || data.data || data.results || []);
-          parsed = arr.map(raw => {
-            const sLat = Number(raw.lat ?? raw.latitude), sLng = Number(raw.lng ?? raw.lon ?? raw.longitude);
-            if (!Number.isFinite(sLat) || !Number.isFinite(sLng)) return null;
-            const kw = Number(raw.kw ?? raw.power_kw ?? raw.max_kw);
-            const tStr = String(raw.type ?? raw.charger_type ?? "").toLowerCase();
-            return {
-              name: String(raw.name || raw.title || "EV Station").slice(0, 56),
-              brand: String(raw.brand || raw.network || raw.operator || "").slice(0, 28),
-              lat: sLat, lng: sLng,
-              kw: Number.isFinite(kw) && kw > 0 ? Math.round(kw) : null,
-              free: raw.free != null ? Number(raw.free) : (raw.available != null ? Number(raw.available) : null),
-              total: raw.total != null ? Number(raw.total) : (raw.capacity != null ? Number(raw.capacity) : null),
-              price: raw.price != null ? Number(raw.price) : (raw.tariff != null ? Number(raw.tariff) : null),
-              dc: typeof raw.dc === "boolean" ? raw.dc : (tStr.includes("dc") || tStr.includes("ccs") || (Number.isFinite(kw) && kw >= 25)),
-              distKm: haversineKm(lat, lng, sLat, sLng)
-            };
-          }).filter(Boolean).sort((a, b) => a.distKm - b.distKm).slice(0, 15);
-          if (parsed.length) srcLabel = "Live · " + u.host;
+        const raw = await fetchBridgeOrWeb(apiUrl);
+        if (raw) {
+          parsed = parseUniversalRadarPayload(raw, lat, lng);
+          if (parsed.length) srcLabel = `Live · ${parsed.length} nearby`;
         }
       } catch (_) {}
     }
 
-    // Source B: Public zero-config OpenStreetMap Overpass fallback
-    if (!parsed || !parsed.length) {
+    // Tier 2: Public BEE India EV Directory (car-compatible Tata/Statiq/ChargeZone with kW ratings)
+    if (!parsed.length) {
+      try {
+        const beeUrl = `https://ev-charging-stations-api.vercel.app/v1/stations/near?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}&radius=15`;
+        const raw = await fetchBridgeOrWeb(beeUrl);
+        if (raw) {
+          parsed = parseUniversalRadarPayload(raw, lat, lng);
+          if (parsed.length) srcLabel = `BEE India · ${parsed.length} nearby`;
+        }
+      } catch (_) {}
+    }
+
+    // Tier 3: Public OpenStreetMap Overpass fallback
+    if (!parsed.length) {
       try {
         const q = `[out:json][timeout:8];node["amenity"="charging_station"](around:15000,${lat.toFixed(5)},${lng.toFixed(5)});out body 25;`;
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 8500);
-        const res = await fetch("https://overpass-api.de/api/interpreter", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-          body: "data=" + encodeURIComponent(q),
-          signal: ctrl.signal
-        });
-        clearTimeout(tid);
-        if (res.ok) {
-          const data = await res.json();
+        const raw = await fetchBridgeOrWeb("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(q));
+        if (raw) {
+          const data = JSON.parse(raw);
           parsed = (data.elements || []).map(el => {
             const t = el.tags || {};
             const sLat = Number(el.lat), sLng = Number(el.lon);
@@ -4380,23 +4492,21 @@
             const outStr = t["charging_station:output"] || t["socket:type2_combo:output"] || "";
             const m = String(outStr).match(/(\d+(?:\.\d+)?)/);
             const kw = m ? Math.round(Number(m[1])) : null;
-            const dc = !!(t["socket:type2_combo"] || t["socket:chademo"] || t["socket:ccs"] || (kw && kw >= 25));
             const brand = String(t.brand || t.operator || t.network || "").slice(0, 28);
             const name = String(t.name || (brand ? brand + " EV Charger" : "EV Charging Station")).slice(0, 56);
+            const dc = !!(t["socket:type2_combo"] || t["socket:chademo"] || t["socket:ccs"] || (kw && kw >= 20) || isDcText(name));
             return {
-              name, brand, lat: sLat, lng: sLng, kw,
-              free: null,
+              name, brand, lat: sLat, lng: sLng, kw, free: null,
               total: /^\d+$/.test(String(t.capacity || "")) ? Number(t.capacity) : null,
-              price: null, dc,
-              distKm: haversineKm(lat, lng, sLat, sLng)
+              price: null, dc, distKm: haversineKm(lat, lng, sLat, sLng)
             };
-          }).filter(Boolean).sort((a, b) => a.distKm - b.distKm).slice(0, 15);
+          }).filter(Boolean).sort((a, b) => a.distKm - b.distKm).slice(0, 18);
           if (parsed.length) srcLabel = `OSM · ${parsed.length} nearby`;
         }
       } catch (_) {}
     }
 
-    if (parsed && parsed.length) {
+    if (parsed.length) {
       radarStations = parsed;
       window._radarSourceLabel = srcLabel;
       try { localStorage.setItem(RADAR_CACHE_KEY, JSON.stringify({ sourceLabel: srcLabel, stations: parsed })); } catch (_) {}
@@ -4410,7 +4520,7 @@
     try {
       const r = JSON.parse(jsonStr);
       if (r && Array.isArray(r.stations) && r.stations.length) {
-        radarStations = r.stations.slice(0, 15);
+        radarStations = r.stations.slice(0, 18);
         window._radarSourceLabel = `Phone Relay · ${radarStations.length} nearby`;
         try { localStorage.setItem(RADAR_CACHE_KEY, JSON.stringify({ sourceLabel: window._radarSourceLabel, stations: radarStations })); } catch (_) {}
         renderNativeRadar();
@@ -4431,123 +4541,6 @@
     fetchNativeRadar(false);
   });
   renderNativeRadar();
-
-
-
-  /* ---------------- OFFLINE GPS RADAR HUD (NEVER A BLANK WHITE MAP) ---------------- */
-  let lastGpsSpeedKmh = 0;
-  let lastGpsHeading = 0;
-  function haversineKm(lat1, lon1, lat2, lon2) {
-    const R = 6371, rad = Math.PI / 180;
-    const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
-    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  }
-  function bearingDeg(lat1, lon1, lat2, lon2) {
-    const rad = Math.PI / 180;
-    const y = Math.sin((lon2 - lon1) * rad) * Math.cos(lat2 * rad);
-    const x = Math.cos(lat1 * rad) * Math.sin(lat2 * rad) - Math.sin(lat1 * rad) * Math.cos(lat2 * rad) * Math.cos((lon2 - lon1) * rad);
-    return ((Math.atan2(y, x) / rad) + 360) % 360;
-  }
-  function drawOfflineRadar() {
-    const cv = document.getElementById("radarFallback");
-    const stg = document.getElementById("mapStage");
-    if (!cv || !stg) return;
-    const rect = stg.getBoundingClientRect();
-    if (rect.width < 20 || rect.height < 20) return;
-    if (cv.width !== Math.round(rect.width) || cv.height !== Math.round(rect.height)) {
-      cv.width = Math.round(rect.width);
-      cv.height = Math.round(rect.height);
-    }
-    const ctx = cv.getContext("2d");
-    const w = cv.width, h = cv.height, cx = w * 0.5, cy = h * 0.52;
-    const isLight = document.documentElement.getAttribute("data-theme") === "light";
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = isLight ? "#e6e8e2" : "#0b0d12";
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle concentric radar rings
-    const maxR = Math.min(w, h) * 0.42;
-    ctx.strokeStyle = isLight ? "rgba(25,28,32,0.10)" : "rgba(255,255,255,0.07)";
-    ctx.lineWidth = 1;
-    [0.33, 0.66, 1.0].forEach(f => {
-      ctx.beginPath(); ctx.arc(cx, cy, maxR * f, 0, Math.PI * 2); ctx.stroke();
-    });
-    // Crosshair
-    ctx.beginPath();
-    ctx.moveTo(cx - maxR, cy); ctx.lineTo(cx + maxR, cy);
-    ctx.moveTo(cx, cy - maxR); ctx.lineTo(cx, cy + maxR);
-    ctx.stroke();
-
-    // Bearing markers to Home & Work
-    const lat = lastGpsLat !== null ? lastGpsLat : Number(prefs.homeLat || 28.4595);
-    const lng = lastGpsLng !== null ? lastGpsLng : Number(prefs.homeLng || 77.0266);
-    const targets = [
-      { label: "Home", lat: Number(prefs.homeLat), lng: Number(prefs.homeLng), color: "#c89b54" },
-      { label: "Work", lat: Number(prefs.workLat), lng: Number(prefs.workLng), color: "#5da9e9" }
-    ];
-    ctx.font = "600 10px system-ui, sans-serif";
-    targets.forEach(t => {
-      if (Number.isNaN(t.lat) || Number.isNaN(t.lng)) return;
-      const km = haversineKm(lat, lng, t.lat, t.lng);
-      const brg = (bearingDeg(lat, lng, t.lat, t.lng) - 90) * Math.PI / 180;
-      const r = Math.min(maxR * 0.92, Math.max(maxR * 0.25, (km / 15) * maxR));
-      const px = cx + Math.cos(brg) * r, py = cy + Math.sin(brg) * r;
-      ctx.fillStyle = t.color;
-      ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = isLight ? "#1b1d20" : "#e8eaed";
-      ctx.fillText(`${t.label} ${km < 1 ? Math.round(km * 1000) + "m" : km.toFixed(1) + "km"}`, px + 7, py + 3);
-    });
-
-    // Center live puck
-    ctx.fillStyle = "#3b82f6";
-    ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
-
-    // Offline HUD badge bottom-left
-    ctx.fillStyle = isLight ? "rgba(25,28,32,0.58)" : "rgba(255,255,255,0.45)";
-    ctx.font = "600 10px system-ui, sans-serif";
-    ctx.fillText(lastGpsSpeedKmh > 1 ? `GPS RADAR · ${Math.round(lastGpsSpeedKmh)} km/h` : "OFFLINE GPS RADAR", 12, h - 58);
-  }
-  const mapStageEl = document.getElementById("mapStage");
-  if (typeof L === "undefined" && mapStageEl) {
-    mapStageEl.classList.add("offline-radar");
-  }
-  setTimeout(drawOfflineRadar, 400);
-  window.addEventListener("resize", drawOfflineRadar);
-  setInterval(() => {
-    if (document.hidden || document.body.classList.contains("stealth-open")) return;
-    if (resolveTheme() !== prefs.theme) { applyPrefs(); drawOfflineRadar(); }
-  }, 300000);
-
-  const btnTheme = document.getElementById("btnThemeToggle");
-  if (btnTheme) btnTheme.addEventListener("click", () => {
-    const order = ["auto", "dark", "light"];
-    const next = order[(order.indexOf(prefs.themeMode || "auto") + 1) % order.length];
-    prefs.themeMode = next;
-    savePrefs(); applyPrefs(); drawOfflineRadar(); if (backdrop.classList.contains("open") && document.getElementById("inpCarName")) openLauncherSettings(true);
-    showToast(next === "auto" ? `Theme: Auto (${prefs.theme === "light" ? "Day" : "Night"})` : next === "dark" ? "Theme: Night Obsidian" : "Theme: Daylight Anti-Glare");
-  });
-  const btnHl = document.getElementById("btnHeadlights");
-  if (btnHl) btnHl.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const curOn = document.getElementById("carHeroFrame").classList.contains("lights-on");
-    prefs.headlightsMode = curOn ? "off" : "on";
-    savePrefs(); syncHeadlights(prefs.theme);
-    showToast(curOn ? "Headlights Off" : "Headlights On");
-  });
-  const btnEditRadar = document.getElementById("btnEditRadarUrl");
-  if (btnEditRadar) btnEditRadar.addEventListener("click", (e) => { e.stopPropagation(); openLauncherSettings(false); setTimeout(() => { const el = document.getElementById("inpRadarUrl"); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120); });
-
-  /* ---------------- INIT ---------------- */
-  applyPrefs();
-  if (prefs.welcomeOn) {
-    const extMusic = !!(window.AndroidCockpit && window.AndroidCockpit.isExternalMusicPlaying && window.AndroidCockpit.isExternalMusicPlaying());
-    window._allowColdBootVoice = !extMusic;
-    runWelcomeAnimation(!!window.AndroidCockpit && !extMusic);
-  } else {
-    cancelWelcome();
-  }
 })();
 </script>
 

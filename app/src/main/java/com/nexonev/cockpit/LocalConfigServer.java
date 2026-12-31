@@ -143,7 +143,7 @@ public class LocalConfigServer {
 
             // Health ping for Phone Companion auto-discovery
             if ("GET".equalsIgnoreCase(method) && reqPath.startsWith("/ping")) {
-                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.11\"}");
+                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.12\"}");
                 return;
             }
 
@@ -256,7 +256,7 @@ public class LocalConfigServer {
                 String ru = sanitizeHttpsUrl(rawCfg.optString("radarUrl", ""));
                 if (!cu.isEmpty()) cleanCfg.put("chargerUrl", cu);
                 if (!ru.isEmpty()) cleanCfg.put("radarUrl", ru);
-                for (String k : new String[]{"driverName","greetingLine","carName","homeCoords","workCoords","themeMode","glass","accent","headlightsMode","voiceProfile","ramCleanMode"}) {
+                for (String k : new String[]{"driverName","greetingLine","carName","homeCoords","workCoords","themeMode","glass","accent","headlightsMode","voiceProfile","spokenWishes","ramCleanMode"}) {
                     String v = clamp(rawCfg.optString(k, ""), 64);
                     if (!v.isEmpty()) cleanCfg.put(k, v);
                 }

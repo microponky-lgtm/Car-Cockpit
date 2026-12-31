@@ -403,6 +403,89 @@ public class CockpitBridge {
         updater.cancelDownload();
     }
 
+    /** CORS-free HTTPS JSON fetcher for Native EV Radar (Tier 1 VoltMap / Tier 2 BEE India / Tier 3 OSM). */
+    @JavascriptInterface
+    public String fetchRadarJson(String rawUrl) {
+        if (rawUrl == null) return "";
+        String current = rawUrl.trim();
+        if (current.isEmpty() || current.length() > 1024) return "";
+        HttpURLConnection conn = null;
+        try {
+            for (int hop = 0; hop <= 1; hop++) {
+                URL url = new URL(current);
+                if (!"https".equalsIgnoreCase(url.getProtocol())) return "";
+                String host = url.getHost();
+                if (host == null || host.isEmpty() || isBlockedRadarHost(host)) return "";
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(7000);
+                conn.setReadTimeout(7000);
+                conn.setRequestProperty("User-Agent", "CarCockpit/1.0.12 (Android)");
+                conn.setRequestProperty("Accept", "application/json, text/plain;q=0.8");
+                conn.setRequestProperty("Accept-Encoding", "identity");
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    if (hop == 1) return "";
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    if (loc == null || loc.trim().isEmpty()) return "";
+                    URL nextUrl = new URL(url, loc.trim());
+                    if (!"https".equalsIgnoreCase(nextUrl.getProtocol())) return "";
+                    current = nextUrl.toString();
+                    continue;
+                }
+                if (code < 200 || code >= 300) return "";
+                int maxBytes = 512 * 1024;
+                if (conn.getContentLength() > maxBytes) return "";
+                try (InputStream in = conn.getInputStream();
+                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[8192];
+                    int total = 0, n;
+                    while ((n = in.read(buf)) != -1) {
+                        total += n;
+                        if (total > maxBytes) return "";
+                        out.write(buf, 0, n);
+                    }
+                    String body = out.toString("UTF-8").trim();
+                    if (body.isEmpty()) return "";
+                    char first = body.charAt(0);
+                    if (first != '{' && first != '[') return "";
+                    return body;
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return "";
+    }
+
+    private boolean isBlockedRadarHost(String host) {
+        String h = host.trim().toLowerCase(Locale.US);
+        if (h.equals("localhost") || h.endsWith(".localhost") || h.endsWith(".local")) return true;
+        try {
+            InetAddress[] addrs = InetAddress.getAllByName(h);
+            if (addrs.length == 0) return true;
+            for (InetAddress addr : addrs) {
+                if (addr.isLoopbackAddress() || addr.isAnyLocalAddress()
+                        || addr.isSiteLocalAddress() || addr.isLinkLocalAddress()
+                        || addr.isMulticastAddress()) return true;
+                byte[] b = addr.getAddress();
+                if (b.length == 4) {
+                    int b0 = b[0] & 0xFF, b1 = b[1] & 0xFF;
+                    if (b0 == 0 || (b0 == 100 && b1 >= 64 && b1 <= 127) || (b0 == 169 && b1 == 254)) return true;
+                } else if (b.length == 16 && ((b[0] & 0xFF) & 0xFE) == 0xFC) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     @JavascriptInterface
     public void openNavigation(double lat, double lng, String label) {
         if (Double.isNaN(lat) || Double.isNaN(lng)) return;

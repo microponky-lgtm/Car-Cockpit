@@ -272,7 +272,17 @@ public class CompanionRelayService extends Service {
             }
         }
 
-        // Source B: Public zero-config OpenStreetMap Overpass fallback
+        // Source B: Public BEE India EV Directory (car-compatible stations with kW ratings)
+        if (parsed == null || parsed.length() == 0) {
+            String beeUrl = String.format(Locale.US, "https://ev-charging-stations-api.vercel.app/v1/stations/near?lat=%.5f&lng=%.5f&radius=15", lat, lng);
+            String beeRaw = httpGetOverNetwork(cellNet, beeUrl, 6000);
+            if (beeRaw != null && (beeRaw.startsWith("{") || beeRaw.startsWith("["))) {
+                parsed = parseCustomRadarJson(beeRaw, lat, lng);
+                if (parsed != null && parsed.length() > 0) source = "bee";
+            }
+        }
+
+        // Source C: Public zero-config OpenStreetMap Overpass fallback
         if (parsed == null || parsed.length() == 0) {
             parsed = fetchOverpassRadar(lat, lng);
             if (parsed != null && parsed.length() > 0) source = "overpass";
@@ -332,15 +342,25 @@ public class CompanionRelayService extends Service {
                 st.put("brand", o.optString("brand", o.optString("network", o.optString("operator", ""))));
                 st.put("lat", sLat);
                 st.put("lng", sLng);
-                if (o.has("kw") || o.has("power_kw") || o.has("max_kw")) {
-                    double kw = o.optDouble("kw", o.optDouble("power_kw", o.optDouble("max_kw", 0)));
-                    if (kw > 0) st.put("kw", Math.round(kw));
+                JSONArray vc = o.optJSONArray("vehicle_classes");
+                if (vc != null && vc.length() > 0) {
+                    boolean carOk = false;
+                    for (int vi = 0; vi < vc.length(); vi++) if ("car".equalsIgnoreCase(vc.optString(vi, ""))) carOk = true;
+                    if (!carOk) continue;
                 }
-                if (o.has("free") || o.has("available")) {
-                    st.put("free", o.optInt("free", o.optInt("available", 0)));
+                if (name.equals("EV Station")) {
+                    String brandStr = st.optString("brand", "");
+                    String addrStr = o.optString("address", "").split(",")[0].trim();
+                    if (!brandStr.isEmpty() && !addrStr.isEmpty()) st.put("name", brandStr + " · " + addrStr);
+                    else if (!brandStr.isEmpty()) st.put("name", brandStr + " EV Hub");
                 }
-                if (o.has("total") || o.has("capacity")) {
-                    st.put("total", o.optInt("total", o.optInt("capacity", 0)));
+                double kw = o.optDouble("kw", o.optDouble("maxKw", o.optDouble("max_kw", o.optDouble("max_power_kw", o.optDouble("power_kw", 0)))));
+                if (kw > 0) st.put("kw", Math.round(kw));
+                if (o.has("free") || o.has("available") || o.has("availableGuns") || o.has("free_guns")) {
+                    st.put("free", o.optInt("free", o.optInt("available", o.optInt("availableGuns", o.optInt("free_guns", 0)))));
+                }
+                if (o.has("total") || o.has("capacity") || o.has("totalGuns") || o.has("total_connectors") || o.has("total_chargers")) {
+                    st.put("total", o.optInt("total", o.optInt("capacity", o.optInt("totalGuns", o.optInt("total_connectors", o.optInt("total_chargers", 0))))));
                 }
                 if (o.has("price") || o.has("tariff")) {
                     double pr = o.optDouble("price", o.optDouble("tariff", -1));
@@ -473,6 +493,7 @@ public class CompanionRelayService extends Service {
             putNonEmpty(cfg, "accent", sp.getString("accent_mode", ""));
             putNonEmpty(cfg, "headlightsMode", sp.getString("headlights_mode", ""));
             putNonEmpty(cfg, "voiceProfile", sp.getString("voice_mode", ""));
+            putNonEmpty(cfg, "spokenWishes", sp.getString("spoken_wishes", ""));
             putNonEmpty(cfg, "ramCleanMode", sp.getString("ram_mode", ""));
             cfg.put("tpmsMinPsi", sp.getInt("tpms_min", 32));
             cfg.put("tpmsMaxPsi", sp.getInt("tpms_max", 38));
