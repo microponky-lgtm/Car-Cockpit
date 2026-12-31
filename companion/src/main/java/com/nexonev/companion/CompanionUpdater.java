@@ -35,7 +35,7 @@ public class CompanionUpdater {
         try {
             return "v" + activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "v1.0.8";
+            return "v1.0.10";
         }
     }
 
@@ -118,7 +118,7 @@ public class CompanionUpdater {
                     Intent install = new Intent(Intent.ACTION_VIEW);
                     install.setDataAndType(contentUri, "application/vnd.android.package-archive");
                     install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                    activity.startActivity(install);
+                    try { activity.startActivity(install); } catch (Exception ignored) {}
                 });
             } catch (Exception e) {
                 post(cb, "Download error — retry", true, "", apkUrl);
@@ -129,6 +129,8 @@ public class CompanionUpdater {
     }
 
     private void post(Callback cb, String msg, boolean hasUpd, String tag, String url) {
-        activity.runOnUiThread(() -> cb.onStatus(msg, hasUpd, tag, url));
+        activity.runOnUiThread(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) cb.onStatus(msg, hasUpd, tag, url);
+        });
     }
 }

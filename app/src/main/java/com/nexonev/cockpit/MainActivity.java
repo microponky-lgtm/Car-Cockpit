@@ -281,10 +281,11 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     public void openOverlayWebView(final String url) {
         if (!isAllowedOverlayUrl(url)) return;
-        final String expectedOrigin;
+        final String expectedHost;
         try {
             Uri u = Uri.parse(url);
-            expectedOrigin = "https://" + u.getHost();
+            expectedHost = u.getHost() != null ? u.getHost() : "";
+            if (expectedHost.isEmpty()) return;
         } catch (Exception e) {
             return;
         }
@@ -307,7 +308,11 @@ public class MainActivity extends Activity {
             overlayWebView.setWebChromeClient(new WebChromeClient() {
                 @Override
                 public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                    boolean allowed = origin != null && origin.startsWith(expectedOrigin);
+                    boolean allowed = false;
+                    try {
+                        Uri ou = origin != null ? Uri.parse(origin) : null;
+                        allowed = ou != null && "https".equalsIgnoreCase(ou.getScheme()) && expectedHost.equalsIgnoreCase(ou.getHost());
+                    } catch (Exception ignored) {}
                     callback.invoke(origin, allowed, false);
                 }
             });
@@ -322,15 +327,17 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
             Button closeBtn = new Button(this);
-            closeBtn.setText("✕ Back to Cockpit");
+            closeBtn.setText("✕ Cockpit");
+            closeBtn.setTextSize(12);
+            closeBtn.setAllCaps(false);
             closeBtn.setTextColor(Color.WHITE);
             closeBtn.setBackgroundColor(0xDD14161B);
-            closeBtn.setPadding(28, 12, 28, 12);
+            closeBtn.setPadding(22, 8, 22, 8);
             closeBtn.setOnClickListener(v -> closeOverlayWebView());
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.END);
-            lp.setMargins(0, 16, 16, 0);
+                    Gravity.BOTTOM | Gravity.END);
+            lp.setMargins(0, 0, 16, 18);
             overlayContainer.addView(closeBtn, lp);
 
             rootLayout.addView(overlayContainer, new FrameLayout.LayoutParams(

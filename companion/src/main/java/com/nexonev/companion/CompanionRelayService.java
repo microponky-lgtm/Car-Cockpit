@@ -14,6 +14,8 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.RouteInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 
@@ -113,7 +115,7 @@ public class CompanionRelayService extends Service {
         cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         treelScanner = new PhoneTreelScanner();
         ensureChannel();
-        startForeground(NOTIF_ID, buildNotif("Connecting to Car Cockpit..."));
+        startForegroundSafe(buildNotif("Connecting to Car Cockpit..."));
         registerDualNetworks();
         treelScanner.start();
         sched = Executors.newSingleThreadScheduledExecutor();
@@ -157,7 +159,7 @@ public class CompanionRelayService extends Service {
     private void tick() {
         try {
             long now = System.currentTimeMillis();
-            if (carBtDisconnected && wifiNet == null && (now - disconnectedSinceMs > 45_000L)) {
+            if (carBtDisconnected && discoveredTboxIp.isEmpty() && (now - disconnectedSinceMs > 45_000L)) {
                 stopSelf();
                 return;
             }
@@ -323,7 +325,9 @@ public class CompanionRelayService extends Service {
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
             conn.setRequestMethod("GET");
-            if (conn.getResponseCode() == 200) {
+            int code = conn.getResponseCode();
+            if (code == 413) return "{\"ok\":false,\"tooLarge\":true}";
+            if (code == 200) {
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
@@ -367,6 +371,23 @@ public class CompanionRelayService extends Service {
             if (conn != null) conn.disconnect();
         }
         return null;
+    }
+
+    private void startForegroundSafe(Notification notif) {
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                boolean hasBt = checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED
+                        && checkSelfPermission("android.permission.BLUETOOTH_SCAN") == PackageManager.PERMISSION_GRANTED;
+                int type = hasBt
+                        ? (ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE | ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                        : ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+                startForeground(NOTIF_ID, notif, type);
+            } else {
+                startForeground(NOTIF_ID, notif);
+            }
+        } catch (Exception e) {
+            try { startForeground(NOTIF_ID, notif); } catch (Exception ignored) {}
+        }
     }
 
     private void ensureChannel() {

@@ -98,7 +98,13 @@ public class PhoneMediaService extends NotificationListenerService {
             MediaSessionManager msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (msm == null) return;
             List<MediaController> list = msm.getActiveSessions(new ComponentName(this, PhoneMediaService.class));
-            if (list == null || list.isEmpty()) return;
+            if (list == null || list.isEmpty()) {
+                if (latestMediaJson != null) {
+                    try { latestMediaJson.put("playing", false); } catch (Exception ignored) {}
+                }
+                CompanionRelayService.liveSongPill = "No audio";
+                return;
+            }
 
             MediaController chosen = list.get(0);
             for (MediaController mc : list) {

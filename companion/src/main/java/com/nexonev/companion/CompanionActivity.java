@@ -136,8 +136,8 @@ public class CompanionActivity extends Activity {
         inpDriverName = makeInput(root, "Driver Name (e.g. Jarvis)", sp.getString("driver_name", ""), InputType.TYPE_CLASS_TEXT);
         inpGreeting = makeInput(root, "Welcome Message", sp.getString("greeting_line", "All systems ready. Let's drive!"), InputType.TYPE_CLASS_TEXT);
         inpCarName = makeInput(root, "Car Name", sp.getString("car_name", "Nexon EV Max"), InputType.TYPE_CLASS_TEXT);
-        inpChargerUrl = makeInput(root, "Home / Society Charger URL (https://...)", sp.getString("charger_url", ""), InputType.TYPE_TEXT_VARIATION_URI);
-        inpRadarUrl = makeInput(root, "EV Fast-Charger Radar URL / VoltMap (https://...)", sp.getString("radar_url", ""), InputType.TYPE_TEXT_VARIATION_URI);
+        inpChargerUrl = makeInput(root, "Home / Society Charger URL (https://...)", sp.getString("charger_url", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        inpRadarUrl = makeInput(root, "EV Fast-Charger Radar URL / VoltMap (https://...)", sp.getString("radar_url", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
 
         inpHomeCoords = makeInput(root, "Home GPS (lat, lng)", sp.getString("home_coords", ""), InputType.TYPE_CLASS_TEXT);
         root.addView(makeBtn("Use Current Phone GPS as Home", "#141923", "#C89B54", v -> fillCurrentGps(inpHomeCoords, "Home")));
@@ -322,8 +322,15 @@ public class CompanionActivity extends Activity {
                             ? Bitmap.createScaledBitmap(raw, maxW, Math.round(raw.getHeight() * (maxW / (float) raw.getWidth())), true)
                             : raw;
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    scaled.compress(Bitmap.CompressFormat.PNG, 85, out);
-                    String uri = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                    scaled.compress(Bitmap.CompressFormat.WEBP, 80, out);
+                    byte[] imgBytes = out.toByteArray();
+                    if (imgBytes.length > 240000) {
+                        out.reset();
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 75, out);
+                        imgBytes = out.toByteArray();
+                    }
+                    String mime = imgBytes.length > 0 && imgBytes[0] == (byte)0xFF ? "image/jpeg" : "image/webp";
+                    String uri = "data:" + mime + ";base64," + Base64.encodeToString(imgBytes, Base64.NO_WRAP);
                     sp.edit().putString("custom_car_b64", uri).putLong("config_ver", sp.getLong("config_ver", 0L) + 1L).apply();
                     if (carPhotoTxt != null) carPhotoTxt.setText("Car Photo: Custom PNG Ready ✓");
                     CompanionRelayService.notifyConfigChanged();

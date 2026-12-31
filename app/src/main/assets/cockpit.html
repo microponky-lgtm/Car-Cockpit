@@ -1538,7 +1538,19 @@
   /* v1.0.8: TPMS Min/Max Stepper Controls */
   .tpms-step-wrap { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 99px; background: var(--bg-card-2); border: 1px solid var(--border-hairline); font-size: 12px; font-weight: 600; }
   .tpms-step-btn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text-primary); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+
+  /* v1.0.10: Seamless Full-Color Day/Night Map (Zero Tile Seam Lines & Full Color in Night Mode) */
+  #radarFallback { display: none; }
+  .map-stage.offline-radar #radarFallback { display: block; }
+  .leaflet-tile-container img.leaflet-tile {
+    outline: 1px solid transparent;
+    will-change: auto;
+  }
+  [data-theme="dark"] .leaflet-tile-pane {
+    filter: invert(92%) hue-rotate(180deg) brightness(92%) contrast(108%) saturate(135%);
+  }
 </style>
+
 
 
 
@@ -2328,14 +2340,23 @@
   let map = null, tileLayerBase = null, tileLayerRef = null;
   function applyMapTiles() {
     if (!map) return;
-    if (tileLayerBase) map.removeLayer(tileLayerBase);
-    if (tileLayerRef) map.removeLayer(tileLayerRef);
-    if (prefs.theme === "dark") {
-      tileLayerBase = L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18 }).addTo(map);
-      tileLayerRef = L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18 }).addTo(map);
-    } else {
-      tileLayerBase = L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18 }).addTo(map);
-    }
+    if (tileLayerBase) return; // Shared full-color World_Street_Map styled seamlessly for both Daylight & Night!
+    let tileErrs = 0;
+    tileLayerBase = L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 18, keepBuffer: 3
+    }).addTo(map);
+    tileLayerBase.on("tileload", () => {
+      tileErrs = 0;
+      const stg = document.getElementById("mapStage");
+      if (stg) stg.classList.remove("offline-radar");
+    });
+    tileLayerBase.on("tileerror", () => {
+      tileErrs += 1;
+      if (tileErrs >= 3) {
+        const stg = document.getElementById("mapStage");
+        if (stg) { stg.classList.add("offline-radar"); drawOfflineRadar(); }
+      }
+    });
   }
 
   function computeSolarWindow(lat, lng, now) {
@@ -2574,7 +2595,7 @@
   }
 
   if (typeof L !== "undefined") {
-    map = L.map("homeMap", { zoomControl: false, attributionControl: false, preferCanvas: true, fadeAnimation: false, zoomAnimation: false, markerZoomAnimation: false, updateWhenIdle: true, updateWhenZooming: false }).setView([curLat, curLng], 15); map.on("dragstart", () => { manualPanUntil = Date.now() + 15000; }); window.addEventListener("resize", () => { if (map) map.invalidateSize(); });
+    map = L.map("homeMap", { zoomControl: false, attributionControl: false, preferCanvas: true, fadeAnimation: false, zoomAnimation: false, markerZoomAnimation: false, updateWhenIdle: false, updateWhenZooming: true }).setView([curLat, curLng], 15); map.on("dragstart", () => { manualPanUntil = Date.now() + 15000; }); window.addEventListener("resize", () => { if (map) map.invalidateSize(); });
     const blueIcon = L.divIcon({
       className: "",
       html: `<div class="blue-puck-wrap"><div class="blue-puck-cone" id="puckCone"></div><div class="blue-puck-halo"></div><div class="blue-puck-dot"></div></div>`,
@@ -2667,7 +2688,7 @@
     { title: "Midnight Drive", artist: "Synthwave", duration: 194, pos: 45 }
   ];
   if (window.AndroidCockpit) {
-    TRACKS[0] = { title: "Ready for Media", artist: "Play audio or connect Phone Companion", duration: 0, pos: 0 };
+    TRACKS[0] = { title: "Ready for Media", artist: "Phone Companion standby", duration: 0, pos: 0 };
   }
   let trackIdx = 0, isPlaying = !window.AndroidCockpit, eqProfile = "Harman";
 
@@ -2712,7 +2733,7 @@
   /* ---------------- MODAL SHEETS: LAUNCHER SETTINGS, EQ, WEATHER ---------------- */
   const backdrop = document.getElementById("sheetBackdrop");
   const sheetBox = document.getElementById("sheetBox");
-  function closeSheet() { backdrop.classList.remove("open"); }
+  function closeSheet() { backdrop.classList.remove("open"); syncRadarCard(); }
   backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closeSheet(); });
 
   window._prefetchStatus = window._prefetchStatus || "Caches tiles on Wi-Fi";
@@ -3075,7 +3096,7 @@
     document.getElementById("btnSetHomeGps").addEventListener("click", () => grabGps("home"));
     document.getElementById("btnSetWorkGps").addEventListener("click", () => grabGps("work"));
     document.getElementById("inpChargerUrl").addEventListener("input", (e) => { prefs.chargerUrl = e.target.value.trim(); savePrefs(); });
-    document.getElementById("inpRadarUrl").addEventListener("input", (e) => { prefs.radarUrl = e.target.value.trim(); savePrefs(); });
+    document.getElementById("inpRadarUrl").addEventListener("input", (e) => { prefs.radarUrl = e.target.value.trim(); savePrefs(); syncRadarCard(); });
     document.getElementById("btnScanTreel").addEventListener("click", () => {
       const el = document.getElementById("treelScanStatus");
       if (window.AndroidCockpit && window.AndroidCockpit.scanTreelSensors) {
@@ -3673,8 +3694,14 @@
             if (card) {
               const psiEl = card.querySelector(".tyre-psi");
               const tmpEl = card.querySelector(".tyre-temp");
-              if (psiEl) psiEl.textContent = `${t[k].psi} psi`;
+              const psiVal = Number(t[k].psi);
+              if (psiEl) psiEl.textContent = `${psiVal} psi`;
               if (tmpEl) tmpEl.textContent = `${t[k].temp}°C`;
+              const stEl = card.querySelector(".tyre-status");
+              const lo = Number(prefs.tpmsMinPsi || 32), hi = Number(prefs.tpmsMaxPsi || 38);
+              const isAlert = psiVal > 0 && (psiVal < lo || psiVal > hi);
+              card.classList.toggle("warn", isAlert);
+              if (stEl) stEl.textContent = psiVal < lo ? "Low" : psiVal > hi ? "High" : "OK";
             }
           }
         });
@@ -4029,7 +4056,15 @@
     try {
       const live = JSON.parse(jsonStr);
       if (live && Array.isArray(live.cards)) {
-        nthData = { ...nthData, totalFree: live.totalFree || 0, totalCharging: live.totalCharging || 0, totalDown: live.totalDown || 0, cards: live.cards };
+        const specMap = {
+          "g1:1": ["G1-AC1", "11 kW · ₹10.62"], "g1:2": ["G1-AC2", "11 kW · ₹10.62"],
+          "g1:3": ["G1-AC3", "11 kW · ₹10.62"], "g1:4": ["G1-AC4", "22 kW · ₹10.62"],
+          "g2:dc1": ["G2-DC1", "30 kW CCS-2 · ₹25.95"], "g2:ac1": ["G2-AC1", "22 kW · ₹10.62"], "g2:ac2": ["G2-AC2", "22 kW · ₹10.62"]
+        };
+        nthData = {
+          totalFree: live.totalFree || 0, totalCharging: live.totalCharging || 0, totalDown: live.totalDown || 0,
+          cards: live.cards.map(c => ({ ...c, label: (specMap[c.key] || [c.label || c.key, ""])[0], spec: (specMap[c.key] || ["", c.spec || ""])[1] }))
+        };
         nthExtraMins = 0;
         renderNth();
       }
@@ -4039,8 +4074,16 @@
     try {
       const w = JSON.parse(jsonStr);
       if (typeof w.temp === "number") {
-        const el = document.getElementById("wxTempAqi");
-        if (el) el.textContent = `${Math.round(w.temp)}°C · ${w.aqi || "--"}`;
+        liveWeather.temp = Math.round(w.temp);
+        if (typeof w.aqi === "number" && w.aqi > 0) liveWeather.aqi = Math.round(w.aqi);
+        const card = document.getElementById("cardWeather");
+        if (card) {
+          const m = card.querySelector(".stat-main");
+          const s = card.querySelector(".stat-sub");
+          if (m) m.textContent = `${liveWeather.temp}°C · ${liveWeather.aqi}`;
+          if (s) s.textContent = liveWeather.aqi >= 150 ? "AQI Poor · Recirculate" : liveWeather.aqi >= 100 ? "AQI Moderate" : "AQI Good · Fresh Air";
+          card.classList.toggle("alert", liveWeather.aqi >= 150);
+        }
       }
     } catch (_) {}
   };

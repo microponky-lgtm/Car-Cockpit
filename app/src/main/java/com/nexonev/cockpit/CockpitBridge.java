@@ -476,8 +476,7 @@ public class CockpitBridge {
             try {
                 File cacheRoot = new File(activity.getFilesDir(), "map_tiles");
                 String[][] layers = {
-                        {"World_Dark_Gray_Base", "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/"},
-                        {"World_Light_Gray_Base", "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/"}
+                        {"World_Street_Map", "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/"}
                 };
                 Set<String> keys = new HashSet<>();
                 List<String[]> jobs = new ArrayList<>();
@@ -865,7 +864,7 @@ public class CockpitBridge {
         try {
             return "v" + activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "v1.0.8";
+            return "v1.0.10";
         }
     }
 

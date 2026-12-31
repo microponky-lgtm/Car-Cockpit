@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class LocalConfigServer {
 
     private static final int PORT = 8765;
-    private static final int MAX_BODY = 524288; // 128 KB (supports base64 album art + live JSON)
+    private static final int MAX_BODY = 524288; // 512 KB (supports base64 album art + live JSON)
     private static final int MAX_AUTH_FAILURES = 15;
     private final Activity activity;
     private final WebView webView;
@@ -143,7 +143,7 @@ public class LocalConfigServer {
 
             // Health ping for Phone Companion auto-discovery
             if ("GET".equalsIgnoreCase(method) && reqPath.startsWith("/ping")) {
-                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.8\"}");
+                writeResp(sock.getOutputStream(), "200 OK", "application/json; charset=utf-8", "{\"app\":\"CarCockpit\",\"ver\":\"1.0.10\"}");
                 return;
             }
 
@@ -250,8 +250,21 @@ public class LocalConfigServer {
                 evalJs("window.onRelayChargers && window.onRelayChargers(" + JSONObject.quote(chgJson) + ");");
             }
             if (root.has("config") && !root.isNull("config")) {
-                String cfgJson = root.getJSONObject("config").toString();
-                evalJs("window.onPhoneConfigSaved && window.onPhoneConfigSaved(" + JSONObject.quote(cfgJson) + ");");
+                JSONObject rawCfg = root.getJSONObject("config");
+                JSONObject cleanCfg = new JSONObject();
+                String cu = sanitizeHttpsUrl(rawCfg.optString("chargerUrl", ""));
+                String ru = sanitizeHttpsUrl(rawCfg.optString("radarUrl", ""));
+                if (!cu.isEmpty()) cleanCfg.put("chargerUrl", cu);
+                if (!ru.isEmpty()) cleanCfg.put("radarUrl", ru);
+                for (String k : new String[]{"driverName","greetingLine","carName","homeCoords","workCoords","themeMode","glass","accent","headlightsMode","voiceProfile","ramCleanMode"}) {
+                    String v = clamp(rawCfg.optString(k, ""), 64);
+                    if (!v.isEmpty()) cleanCfg.put(k, v);
+                }
+                if (rawCfg.has("tpmsMinPsi")) cleanCfg.put("tpmsMinPsi", rawCfg.optInt("tpmsMinPsi", 32));
+                if (rawCfg.has("tpmsMaxPsi")) cleanCfg.put("tpmsMaxPsi", rawCfg.optInt("tpmsMaxPsi", 38));
+                String ccar = rawCfg.optString("customCar", "");
+                if (ccar.startsWith("data:image/") && ccar.length() < 360000) cleanCfg.put("customCar", ccar);
+                evalJs("window.onPhoneConfigSaved && window.onPhoneConfigSaved(" + JSONObject.quote(cleanCfg.toString()) + ");");
             }
             if (root.has("weather") && !root.isNull("weather")) {
                 String wxJson = root.getJSONObject("weather").toString();

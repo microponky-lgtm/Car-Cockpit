@@ -1,9 +1,14 @@
 # Changelog
 
-## [1.0.8] - 2026-12-31
-### Fixed
-- **Natural Feathered Car Headlights (Zero Box / Hard Edges)**: Replaced sharp polygon cutouts and clipped ovals with soft, wide multi-stop radial light fans + warm LED projector lens cores so headlights spread naturally across the dark stage.
-- **Restored All Settings Buttons**: Fixed the `v1.0.7` listener regression affecting `1-Tap Instant Clean`, `Upload Car PNG`, `Setup from Phone (Wi-Fi)`, `Download Offline Map`, `Lights: Auto/On/Off`, `Check Updates`, `Hibernate/Revive`, and `Reset Defaults` — with automated QA verifying every Settings button has an active handler.
-- **Zero Settings Scroll Jump & Live Theme Sync**: Preserves `.sheet-body.scrollTop` automatically on every Settings tap, and refreshes the open Settings sheet live when tapping the left-rail Theme cycle button.
-- **Cold-Boot Welcome Voice Fix**: Checks `AudioManager.isMusicActive()` *before* the EV boot chime starts so our own chime no longer silences our own welcome voice (while still skipping cleanly if Android Auto music is already playing).
-- **EV Radar `Configure URL`**: Automatically scrolls Settings right down to the EV Radar URL input field.
+## [1.0.10] - 2026-12-31
+### Car Cockpit (TBox Launcher)
+- **Seamless Full-Color Day & Night Map (Zero Tile Lines + 2× Faster Offline Cache)**: Unified both Day and Night modes onto full-color `World_Street_Map` with a calibrated automotive Night color filter (`invert + hue-rotate + saturate`), hid `#radarFallback` while online so crosshair lines never bleed through during pans, fixed Leaflet sub-pixel tile seams, and cut Offline Map Download size in half (single shared tile layer).
+- **Time-Neutral Neural Welcome Voices**: Re-recorded all 8 voice clips (`Clara`, `Meera`, `Jarvis`, `Rohan`) without hardcoded *"good evening"* so greetings are accurate 24/7.
+- **EV Radar Card Live Sync**: Saving/pasting an EV Radar URL (like VoltMap) immediately flips the card from *"Not Configured"* to **`Live · <host>`** with the full **`Open EV Radar ↗`** button.
+- **Unobstructed VoltMap Overlay**: Compact **`✕ Cockpit`** pill moved to bottom-right so VoltMap's top-right filter chips remain 100% tappable, plus exact-host geolocation origin check.
+- **Companion Relay & Live TPMS Polish**: Fixed `onRelayWeather` (`#cardWeather`), `onRelayChargers` (`specMap` normalization), live per-wheel Treel `Low / High / OK` status updates, sanitized `/sync` config fields, and shortened Media standby text to `"Phone Companion standby"`.
+
+### Cockpit Companion (OPPO Phone Hub)
+- **Fixed URL Input Keyboard Bug**: Added `TYPE_CLASS_TEXT` to Charger & EV Radar URL inputs so Android keyboard edits cleanly on all phones.
+- **Zero-Battery-Drain Home Auto-Stop Fix**: Triggers the 45-second auto-shutdown based on TBox reachability after car Bluetooth disconnects (so connecting to home Wi-Fi never keeps BLE alive).
+- **Android 14+ Safe Foreground Service & Compact Car Photo Sync**: Gracefully falls back to `dataSync` service type if BT permissions aren't granted yet, compresses custom car photos to WebP/JPEG (`< 240 KB`), handles HTTP `413` cleanly, clears stale `playing` state when music closes, and guards OTA installer callbacks.
