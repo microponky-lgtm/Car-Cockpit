@@ -77,7 +77,7 @@ public class CompanionActivity extends Activity {
     private static final int C_TEXT_MUTED   = Color.parseColor("#64748B");
     private int C_BRONZE       = Color.parseColor("#C89B54");
     private int C_BRONZE_SOFT  = Color.parseColor("#24C89B54");
-    private int C_ACCENT_BDR   = C_ACCENT_BDR;
+    private int C_ACCENT_BDR   = Color.parseColor("#55C89B54");
     private int C_EMERALD      = Color.parseColor("#C89B54");
     private int C_EMERALD_SOFT = Color.parseColor("#1FC89B54");
     private int C_EMERALD_BDR  = C_ACCENT_BDR;
